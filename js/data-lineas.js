@@ -1,12 +1,13 @@
 // Líneas del hub: cada una es una vacante real, leída completa en la fecha de `seen`. Van en orden L1 a L12.
-// Forma (spec «Modelo de contenido»): { id, n, color, title, company, place, level, url, seen, areas, summary, asks, note?, stations, map, bends?, badge? }
+// Forma (spec «Modelo de contenido»): { id, n, color, title, company, place, level, url, seen, areas, summary, asks, note?, stations, map, bends?, badge?, mapH, bendsH?, badgeH }
 // `stations` va en orden de estudio. `map` da { id: [x, y, lado?] } en un viewBox de 360 de ancho; el lado ('l', 'r' por defecto,
 // 't' arriba o 'b' abajo) es donde va la etiqueta. Una estación compartida lleva
 // las mismas coordenadas en todas sus líneas. `badge` [x, y] es el centro de la insignia «L#» junto a la primera estación.
 // Los tramos se dibujan como en un mapa de metro: rectos o a 45°. Si dos estaciones no están alineadas así, el tramo se
 // quiebra una vez; `bends` elige dónde, con la clave «a|b» (ids en orden alfabético): 'd' (por defecto) sale de a en
 // diagonal y llega a b en recto, 's' sale de a en recto y llega a b en diagonal. Un tramo compartido lleva el mismo
-// valor en todas sus líneas. tools/acomodar-mapa.mjs busca coordenadas, lados, quiebres e insignias.
+// valor en todas sus líneas. `mapH`, `bendsH` y `badgeH` son lo mismo para el trazo horizontal (viewBox de 760 de ancho,
+// pantallas más anchas que altas). tools/acomodar-mapa.mjs busca coordenadas, lados, quiebres e insignias de cada trazo.
 // tests/content.test.mjs revisa el mapa con mapIssues (js/core.js).
 // De la vacante solo se guarda lo necesario para estudiar: nada de correos ni datos de contacto.
 // Script clásico (ES5): define la global LINEAS y se exporta para las pruebas con Node.
@@ -33,9 +34,12 @@ var LINEAS = [
     ],
     note: "De $12,000 a $15,000 al mes. Para estudiantes del último semestre o recién egresados, con 0 a 2 años de experiencia.",
     stations: ["git", "datos", "sql", "apis", "pruebas-auto"],
-    map: { "git": [235, 155, "r"], "datos": [125, 195, "l"], "sql": [260, 215, "r"], "apis": [215, 320, "b"], "pruebas-auto": [170, 170, "l"] },
-    bends: { "datos|git": "s", "apis|pruebas-auto": "s" },
-    badge: [235, 133]
+    map: { "git": [250, 165, "r"], "datos": [185, 205, "t"], "sql": [250, 245, "r"], "apis": [195, 330, "b"], "pruebas-auto": [210, 125, "l"] },
+    bends: { "datos|git": "s", "datos|sql": "s" },
+    badge: [285, 143],
+    mapH: { "git": [475, 50, "t"], "datos": [445, 140, "l"], "sql": [555, 160, "r"], "apis": [505, 180, "l"], "pruebas-auto": [415, 50, "t"] },
+    bendsH: { "datos|git": "s", "datos|sql": "s", "apis|sql": "s", "apis|pruebas-auto": "s" },
+    badgeH: [510, 28]
   },
   {
     id: "sears-datos-jr",
@@ -58,9 +62,12 @@ var LINEAS = [
     ],
     note: "Temporal por proyecto y 100% presencial. Pide de 1 a 2 años de experiencia en análisis de datos.",
     stations: ["hojas", "datos", "sql", "tableros", "indicadores"],
-    map: { "hojas": [145, 260, "l"], "datos": [125, 195, "l"], "sql": [260, 215, "r"], "tableros": [275, 400, "r"], "indicadores": [320, 355, "t"] },
-    bends: { "datos|hojas": "s", "indicadores|tableros": "s" },
-    badge: [184, 238]
+    map: { "hojas": [140, 230, "l"], "datos": [185, 205, "t"], "sql": [250, 245, "r"], "tableros": [270, 445, "r"], "indicadores": [320, 395, "t"] },
+    bends: { "datos|hojas": "s", "datos|sql": "s", "indicadores|tableros": "s" },
+    badge: [179, 230],
+    mapH: { "hojas": [320, 115, "l"], "datos": [445, 140, "l"], "sql": [555, 160, "r"], "tableros": [700, 145, "t"], "indicadores": [700, 205, "b"] },
+    bendsH: { "datos|sql": "s", "indicadores|tableros": "s" },
+    badgeH: [273, 85]
   },
   {
     id: "mvs-tester-jr",
@@ -82,9 +89,12 @@ var LINEAS = [
     ],
     note: "$13,000 al mes. Temporal y presencial, con turnos rotativos que incluyen fines de semana.",
     stations: ["casos-prueba", "defectos", "hojas", "pruebas-auto"],
-    map: { "casos-prueba": [55, 165, "t"], "defectos": [55, 210, "b"], "hojas": [145, 260, "l"], "pruebas-auto": [170, 170, "l"] },
-    bends: { "casos-prueba|defectos": "s", "defectos|hojas": "s", "hojas|pruebas-auto": "s" },
-    badge: [30, 165]
+    map: { "casos-prueba": [90, 95, "t"], "defectos": [90, 180, "l"], "hojas": [140, 230, "l"], "pruebas-auto": [210, 125, "l"] },
+    bends: { "casos-prueba|defectos": "s", "hojas|pruebas-auto": "s" },
+    badge: [65, 95],
+    mapH: { "casos-prueba": [130, 160, "r"], "defectos": [130, 100, "t"], "hojas": [320, 115, "l"], "pruebas-auto": [415, 50, "t"] },
+    bendsH: { "defectos|hojas": "s", "hojas|pruebas-auto": "s" },
+    badgeH: [105, 160]
   },
   {
     id: "satori-cloud-jr",
@@ -107,9 +117,11 @@ var LINEAS = [
     ],
     note: "De $20,000 a $25,000 al mes. 100% presencial, de lunes a viernes de 9 a 19 h. Pide título y experiencia previa en soporte o infraestructura.",
     stations: ["linux", "nube", "monitoreo", "sql", "git"],
-    map: { "linux": [280, 625, "b"], "nube": [295, 510, "r"], "monitoreo": [255, 490, "l"], "sql": [260, 215, "r"], "git": [235, 155, "r"] },
-    bends: { "monitoreo|nube": "s", "monitoreo|sql": "s", "git|sql": "s" },
-    badge: [311, 625]
+    map: { "linux": [305, 670, "b"], "nube": [325, 510, "t"], "monitoreo": [265, 510, "l"], "sql": [250, 245, "r"], "git": [250, 165, "r"] },
+    badge: [336, 670],
+    mapH: { "linux": [565, 355, "b"], "nube": [505, 355, "l"], "monitoreo": [535, 285, "l"], "sql": [555, 160, "r"], "git": [475, 50, "t"] },
+    bendsH: { "linux|nube": "s", "monitoreo|nube": "s", "git|sql": "s" },
+    badgeH: [596, 355]
   },
   {
     id: "safe-soc",
@@ -132,9 +144,12 @@ var LINEAS = [
     ],
     note: "De $20,000 a $26,000 al mes, 100% presencial. Pide al menos 2 años de experiencia en un puesto parecido: es una meta, no un primer empleo.",
     stations: ["redes", "linux", "monitoreo", "amenazas", "incidentes"],
-    map: { "redes": [235, 625, "l"], "linux": [280, 625, "b"], "monitoreo": [255, 490, "l"], "amenazas": [255, 535, "l"], "incidentes": [255, 580, "l"] },
-    bends: { "linux|redes": "s", "linux|monitoreo": "s" },
-    badge: [235, 605]
+    map: { "redes": [225, 670, "b"], "linux": [305, 670, "b"], "monitoreo": [265, 510, "l"], "amenazas": [265, 570, "l"], "incidentes": [265, 630, "l"] },
+    bends: { "linux|redes": "s", "linux|monitoreo": "s", "amenazas|monitoreo": "s" },
+    badge: [200, 670],
+    mapH: { "redes": [470, 310, "b"], "linux": [565, 355, "b"], "monitoreo": [535, 285, "l"], "amenazas": [625, 325, "r"], "incidentes": [625, 385, "b"] },
+    bendsH: { "linux|monitoreo": "s", "amenazas|incidentes": "s" },
+    badgeH: [445, 310]
   },
   {
     id: "banorte-ds-jr",
@@ -157,9 +172,12 @@ var LINEAS = [
     ],
     note: "Híbrido. Pide de 2 a 4 años de experiencia en ciencia de datos, ML o IA.",
     stations: ["python", "sql", "estadistica", "ml", "llm", "rag", "evaluacion"],
-    map: { "python": [295, 250, "r"], "sql": [260, 215, "r"], "estadistica": [125, 380, "l"], "ml": [125, 665, "l"], "llm": [205, 745, "r"], "rag": [150, 830, "l"], "evaluacion": [295, 830, "b"] },
-    bends: { "python|sql": "s", "llm|ml": "s" },
-    badge: [295, 270]
+    map: { "python": [290, 285, "r"], "sql": [250, 245, "r"], "estadistica": [125, 315, "l"], "ml": [130, 690, "l"], "llm": [175, 735, "l"], "rag": [150, 840, "l"], "evaluacion": [165, 900, "r"] },
+    bends: { "python|sql": "s", "estadistica|sql": "s", "llm|ml": "s", "llm|rag": "s" },
+    badge: [290, 305],
+    mapH: { "python": [600, 205, "b"], "sql": [555, 160, "r"], "estadistica": [365, 210, "l"], "ml": [315, 315, "l"], "llm": [295, 375, "r"], "rag": [200, 395, "b"], "evaluacion": [240, 355, "t"] },
+    bendsH: { "estadistica|sql": "s", "estadistica|ml": "s" },
+    badgeH: [625, 185]
   },
   {
     id: "getnet-ai-deploy",
@@ -181,9 +199,12 @@ var LINEAS = [
     ],
     note: "Híbrido. No pide años de experiencia: valora haber construido algo real con IA, en el trabajo, en un proyecto propio o en un emprendimiento.",
     stations: ["agentes", "multiagente", "guardrails", "mcp", "observabilidad", "rag", "evaluacion"],
-    map: { "agentes": [190, 900, "b"], "multiagente": [260, 800, "r"], "guardrails": [50, 800, "t"], "mcp": [85, 860, "l"], "observabilidad": [125, 900, "l"], "rag": [150, 830, "l"], "evaluacion": [295, 830, "b"] },
-    bends: { "guardrails|multiagente": "s", "guardrails|mcp": "s" },
-    badge: [221, 900]
+    map: { "agentes": [270, 885, "r"], "multiagente": [90, 900, "l"], "guardrails": [90, 815, "l"], "mcp": [240, 810, "t"], "observabilidad": [305, 810, "t"], "rag": [150, 840, "l"], "evaluacion": [165, 900, "r"] },
+    bends: { "agentes|multiagente": "s", "guardrails|mcp": "s", "mcp|observabilidad": "s" },
+    badge: [239, 863],
+    mapH: { "agentes": [140, 265, "l"], "multiagente": [90, 295, "l"], "guardrails": [60, 345, "b"], "mcp": [140, 345, "r"], "observabilidad": [200, 285, "r"], "rag": [200, 395, "b"], "evaluacion": [240, 355, "t"] },
+    bendsH: { "mcp|observabilidad": "s" },
+    badgeH: [140, 243]
   },
   {
     id: "liverpool-negocio-jr",
@@ -206,9 +227,12 @@ var LINEAS = [
     ],
     note: "Híbrido: en el corporativo por la mañana y remoto por la tarde, con varios horarios.",
     stations: ["requerimientos", "diagramas", "agil", "sql", "hojas"],
-    map: { "requerimientos": [170, 45, "l"], "diagramas": [290, 45, "t"], "agil": [290, 95, "l"], "sql": [260, 215, "r"], "hojas": [145, 260, "l"] },
-    bends: { "diagramas|requerimientos": "s", "agil|diagramas": "s", "agil|sql": "s", "hojas|sql": "s" },
-    badge: [170, 23]
+    map: { "requerimientos": [210, 45, "l"], "diagramas": [280, 45, "t"], "agil": [315, 100, "l"], "sql": [250, 245, "r"], "hojas": [140, 230, "l"] },
+    bends: { "agil|diagramas": "s", "agil|sql": "s" },
+    badge: [210, 23],
+    mapH: { "requerimientos": [355, 50, "l"], "diagramas": [540, 80, "t"], "agil": [600, 80, "r"], "sql": [555, 160, "r"], "hojas": [320, 115, "l"] },
+    bendsH: { "diagramas|requerimientos": "s", "agil|diagramas": "s" },
+    badgeH: [355, 28]
   },
   {
     id: "mapfre-suscriptor-jr",
@@ -230,9 +254,10 @@ var LINEAS = [
     ],
     note: "Pide una ingeniería afín, como mecánica o industrial, e inglés B2. Si estudias computación, estas estaciones te dan la base de seguros y riesgos que el puesto da por hecha, para esta vacante o para otras parecidas del sector. Ofrece bono anual, vales y prestaciones superiores.",
     stations: ["hojas", "estadistica", "seguros", "riesgo"],
-    map: { "hojas": [145, 260, "l"], "estadistica": [125, 380, "l"], "seguros": [105, 500, "l"], "riesgo": [75, 550, "b"] },
-    bends: { "estadistica|hojas": "s" },
-    badge: [106, 282]
+    map: { "hojas": [140, 230, "l"], "estadistica": [125, 315, "l"], "seguros": [110, 490, "l"], "riesgo": [110, 555, "l"] },
+    badge: [101, 252],
+    mapH: { "hojas": [320, 115, "l"], "estadistica": [365, 210, "l"], "seguros": [190, 225, "t"], "riesgo": [95, 225, "t"] },
+    badgeH: [320, 85]
   },
   {
     id: "clivi-growth-ai",
@@ -255,9 +280,12 @@ var LINEAS = [
     ],
     note: "Tiempo completo y presencial en la Ciudad de México. Pide de 1 a 3 años de experiencia o ser recién egresado con proyectos propios, y buen inglés. Dice que no busca un expediente perfecto, sino evidencia de lo que puedes hacer. Se postula en LinkedIn con Easy Apply (solicitud sencilla). Ofrece participación en la empresa (equity).",
     stations: ["estadistica", "experimentos", "embudo", "seo-geo", "tableros"],
-    map: { "estadistica": [125, 380, "l"], "experimentos": [55, 415, "b"], "embudo": [210, 400, "t"], "seo-geo": [210, 445, "b"], "tableros": [275, 400, "r"] },
-    bends: { "embudo|experimentos": "s", "embudo|seo-geo": "s" },
-    badge: [90, 358]
+    map: { "estadistica": [125, 315, "l"], "experimentos": [60, 445, "b"], "embudo": [175, 400, "t"], "seo-geo": [220, 475, "l"], "tableros": [270, 445, "r"] },
+    bends: { "estadistica|experimentos": "s" },
+    badge: [90, 337],
+    mapH: { "estadistica": [365, 210, "l"], "experimentos": [325, 250, "l"], "embudo": [430, 265, "t"], "seo-geo": [630, 265, "r"], "tableros": [700, 145, "t"] },
+    bendsH: { "estadistica|experimentos": "s", "embudo|experimentos": "s", "embudo|seo-geo": "s", "seo-geo|tableros": "s" },
+    badgeH: [400, 188]
   },
   {
     id: "toku-software-eng",
@@ -280,9 +308,12 @@ var LINEAS = [
     ],
     note: "Híbrido y de tiempo completo. No dice cuántos años de experiencia pide y aclara que no busca a alguien perfecto ni con todas las habilidades, sino comprometido con aprender. También te invita a participar en la elección de futuros integrantes del equipo.",
     stations: ["frontend", "apis", "sql", "git", "pruebas-auto", "requerimientos"],
-    map: { "frontend": [110, 305, "l"], "apis": [215, 320, "b"], "sql": [260, 215, "r"], "git": [235, 155, "r"], "pruebas-auto": [170, 170, "l"], "requerimientos": [170, 45, "l"] },
-    bends: { "apis|frontend": "s", "git|sql": "s", "git|pruebas-auto": "s", "pruebas-auto|requerimientos": "s" },
-    badge: [85, 325]
+    map: { "frontend": [85, 275, "b"], "apis": [195, 330, "b"], "sql": [250, 245, "r"], "git": [250, 165, "r"], "pruebas-auto": [210, 125, "l"], "requerimientos": [210, 45, "l"] },
+    bends: { "pruebas-auto|requerimientos": "s" },
+    badge: [60, 275],
+    mapH: { "frontend": [290, 165, "b"], "apis": [505, 180, "l"], "sql": [555, 160, "r"], "git": [475, 50, "t"], "pruebas-auto": [415, 50, "t"], "requerimientos": [355, 50, "l"] },
+    bendsH: { "apis|sql": "s", "git|sql": "s", "git|pruebas-auto": "s" },
+    badgeH: [265, 165]
   },
   {
     id: "nubank-ai-design",
@@ -305,9 +336,12 @@ var LINEAS = [
     ],
     note: "Híbrido, en la Ciudad de México o en otra sede de Nu. No da una cifra, pero busca a alguien con mucha experiencia: años construyendo sistemas para otros equipos y experiencia reciente con IA. Es una meta a 4 o 5 años, no un primer empleo. La vacante se publicó en inglés.",
     stations: ["sistemas-diseno", "llm", "rag", "costo-latencia", "mcp", "agentes", "observabilidad"],
-    map: { "sistemas-diseno": [245, 705, "r"], "llm": [205, 745, "r"], "rag": [150, 830, "l"], "costo-latencia": [120, 765, "t"], "mcp": [85, 860, "l"], "agentes": [190, 900, "b"], "observabilidad": [125, 900, "l"] },
-    bends: { "costo-latencia|rag": "s", "agentes|observabilidad": "s" },
-    badge: [220, 685]
+    map: { "sistemas-diseno": [235, 735, "b"], "llm": [175, 735, "l"], "rag": [150, 840, "l"], "costo-latencia": [125, 760, "l"], "mcp": [240, 810, "t"], "agentes": [270, 885, "r"], "observabilidad": [305, 810, "t"] },
+    bends: { "llm|sistemas-diseno": "s", "llm|rag": "s", "costo-latencia|rag": "s", "agentes|mcp": "s" },
+    badge: [260, 735],
+    mapH: { "sistemas-diseno": [350, 395, "b"], "llm": [295, 375, "r"], "rag": [200, 395, "b"], "costo-latencia": [90, 395, "b"], "mcp": [140, 345, "r"], "agentes": [140, 265, "l"], "observabilidad": [200, 285, "r"] },
+    bendsH: { "costo-latencia|rag": "s", "agentes|observabilidad": "s" },
+    badgeH: [375, 395]
   }
 ];
 

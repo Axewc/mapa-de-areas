@@ -1,13 +1,17 @@
 // Acomoda el mapa de líneas: busca posiciones de estaciones, lados de etiqueta, quiebres de tramo e insignias «L#»
 // que dejen el mapa legible (las reglas de tests/content.test.mjs) con los menos cruces, quiebres y zonas llenas posibles.
 // Recocido simulado en una rejilla de 5, partiendo de lo que ya está en js/data-lineas.js. Determinista con --seed.
+// Hay dos trazos: el vertical (--variant v, por omisión: map, bends y badge; 360 de ancho) y el horizontal
+// (--variant h: mapH, bendsH y badgeH; 760 de ancho). Si una línea aún no tiene mapH, el horizontal arranca de su map
+// escalado ×2 en x y ×0.45 en y.
 //
 // Uso:
 //   node tools/acomodar-mapa.mjs                 # solo mide y muestra el resultado (no escribe)
 //   node tools/acomodar-mapa.mjs --write         # escribe map, bends y badge en js/data-lineas.js
-//   node tools/acomodar-mapa.mjs --iter 400000 --seed 7 --write
+//   node tools/acomodar-mapa.mjs --variant h --iter 400000 --seed 7 --write
+//   Opciones: --variant v|h, --width (360 o 760), --maxy (900 en v, 400 en h), --iter, --seed, --write.
 //
-// Escribe solo las propiedades map, bends y badge de cada línea; el resto del archivo queda igual.
+// Escribe solo las propiedades de su trazo en cada línea (map/bends/badge o mapH/bendsH/badgeH); el resto queda igual.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,11 +25,22 @@ const { ESTACIONES } = require(path.join(ROOT, 'js/data-estaciones.js'));
 const { mapLayout, mapIssues, mapCrossings, mapOverlaps, octiRoute, MAP_GEO } = require(path.join(ROOT, 'js/core.js'));
 
 const args = process.argv.slice(2);
-const opt = (name, def) => { const i = args.indexOf('--' + name); return i === -1 ? def : Number(args[i + 1]); };
+const optS = (name, def) => { const i = args.indexOf('--' + name); return i === -1 ? def : args[i + 1]; };
+const opt = (name, def) => { const v = optS(name); return v === undefined ? def : Number(v); };
+const VARIANT = optS('variant', 'v');
+if (VARIANT !== 'v' && VARIANT !== 'h') throw new Error('--variant es v o h');
+const HZ = VARIANT === 'h';
 const ITER = opt('iter', 250000);
 const SEED = opt('seed', 42);
-const MAX_Y = opt('maxy', 900);
+const WIDTH = opt('width', HZ ? 760 : 360);
+const MAX_Y = opt('maxy', HZ ? 400 : 900); // en h, 400 + 40 = alto 440 a lo más
 const WRITE = args.includes('--write');
+// Llaves del trazo que se acomoda.
+const K = HZ ? { map: 'mapH', bends: 'bendsH', badge: 'badgeH' } : { map: 'map', bends: 'bends', badge: 'badge' };
+// Eje largo del lienzo: x en el horizontal, y en el vertical (para la densidad y para deslizar grupos).
+const AX = HZ ? 0 : 1;
+// Aire: dos estaciones a menos de esto cuestan (AIR − d) * 40.
+const AIR = 56;
 
 // Generador pseudoaleatorio con semilla (mulberry32).
 let seed = SEED >>> 0;
@@ -49,12 +64,15 @@ const edges = [...new Set(LINEAS.flatMap((l) => l.stations.slice(1).map((s, i) =
 function initial() {
   const st = { pos: {}, side: {}, bend: {}, badge: {} };
   LINEAS.forEach((l) => {
+    // Sin mapH, el horizontal arranca del vertical estirado a lo ancho y aplastado a lo alto (con sus mismos quiebres).
+    const fresh = HZ && !l.mapH;
+    const m = fresh ? l.map : l[K.map];
     l.stations.forEach((s) => {
-      const c = l.map[s];
-      st.pos[s] = [snap(c[0]), snap(c[1])];
+      const c = m[s];
+      st.pos[s] = fresh ? [snap(c[0] * 2), snap(c[1] * 0.45)] : [snap(c[0]), snap(c[1])];
       st.side[s] = c[2] || 'r';
     });
-    Object.assign(st.bend, l.bends || {});
+    Object.assign(st.bend, (fresh ? l.bends : l[K.bends]) || {});
     st.badge[l.id] = 0;
   });
   return st;
@@ -79,30 +97,44 @@ function toLines(st) {
       const k = key(l.stations[i - 1], l.stations[i]);
       if (st.bend[k] === 's') bends[k] = 's';
     }
-    return Object.assign({}, l, { map, bends });
+    return Object.assign({}, l, { [K.map]: map, [K.bends]: bends });
   });
 }
 
 // Coloca las insignias según el candidato elegido (necesita el ancho de la primera estación, que da mapLayout).
 function withBadges(st, lines) {
-  const lay0 = mapLayout(lines, ESTACIONES);
+  const lay0 = mapLayout(lines, ESTACIONES, VARIANT);
   return lines.map((l) => {
     const n = lay0.byId[l.stations[0]];
     const spots = badgeSpots(n);
     const o = spots[st.badge[l.id] % spots.length];
-    return Object.assign({}, l, { badge: [Math.round(n.x + o[0]), Math.round(n.y + o[1])] });
+    return Object.assign({}, l, { [K.badge]: [Math.round(n.x + o[0]), Math.round(n.y + o[1])] });
   });
 }
 
 // ---------- Costo ----------
 function evaluate(st) {
   const lines = withBadges(st, toLines(st));
-  const lay = mapLayout(lines, ESTACIONES);
+  const lay = mapLayout(lines, ESTACIONES, VARIANT);
   const issues = mapIssues(lay, 44);
   let hard = issues.length;
   for (const s of ids) {
     const [x, y] = st.pos[s];
-    if (x < 16 || x > 344 || y < 16 || y > MAX_Y) hard++;
+    if (x < 16 || x > WIDTH - 16 || y < 16 || y > MAX_Y) hard++;
+  }
+  // Aire: cada par de estaciones a menos de AIR suma (AIR − d) * 40.
+  let air = 0;
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = st.pos[ids[i]], b = st.pos[ids[j]], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (d < AIR) air += (AIR - d) * 40;
+  }
+  // Centro con aire (tests/content.test.mjs): en el vertical, git, sql, datos y pruebas-auto quedan a AIR o más entre sí.
+  if (!HZ) {
+    const c = ['git', 'sql', 'datos', 'pruebas-auto'].filter((s) => st.pos[s]);
+    for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+      const a = st.pos[c[i]], b = st.pos[c[j]];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < AIR) hard++;
+    }
   }
   // Insignia a 20 o menos de su estación (tests/content.test.mjs).
   for (const l of lines) {
@@ -110,6 +142,8 @@ function evaluate(st) {
     const dx = Math.max(0, b.x0 - (s.x + s.w / 2), (s.x - s.w / 2) - b.x1);
     const dy = Math.max(0, b.y0 - (s.y + s.h / 2), (s.y - s.h / 2) - b.y1);
     if (Math.hypot(dx, dy) > 20) hard++;
+    // La insignia también cabe en el alto (el alto del mapa es el y mayor de estaciones e insignias, más 40).
+    if (l[K.badge][1] > MAX_Y) hard++;
   }
   const crossings = mapCrossings(lay, lines).length;
   // Dos tramos distintos en la misma recta se ven como una sola vía: peor que un cruce. Que dos tramos salgan juntos de
@@ -128,14 +162,15 @@ function evaluate(st) {
       if (Math.min(d1, d2) < 18) shortE++;
     }
   }
-  // Densidad: estaciones por franja de 100 de alto, al cuadrado (castiga las franjas llenas).
+  // Densidad: estaciones por franja de 100 sobre el eje largo (y en el vertical, x en el horizontal), al cuadrado
+  // (castiga las franjas llenas).
   const bands = {};
-  for (const s of ids) { const b = Math.floor(st.pos[s][1] / 100); bands[b] = (bands[b] || 0) + 1; }
+  for (const s of ids) { const b = Math.floor(st.pos[s][AX] / 100); bands[b] = (bands[b] || 0) + 1; }
   let dens = 0;
   for (const b in bands) dens += bands[b] * bands[b];
   const height = lay.height;
-  const cost = hard * 6000 + overlaps * 1500 + nearOverlaps * 120 + crossings * 900 + bends * 14 + shortE * 60 + ink * 0.25 + dens * 6 + height * 0.6;
-  return { cost, hard, crossings, overlaps, nearOverlaps, bends, ink: Math.round(ink), dens, height, issues, lines, lay, bands };
+  const cost = hard * 6000 + overlaps * 1500 + nearOverlaps * 120 + crossings * 900 + bends * 14 + shortE * 60 + ink * 0.25 + dens * 6 + height * 0.6 + air;
+  return { cost, hard, crossings, overlaps, nearOverlaps, bends, ink: Math.round(ink), dens, height, air: Math.round(air), issues, lines, lay, bands };
 }
 
 // ---------- Búsqueda ----------
@@ -150,9 +185,9 @@ function mutate(st) {
     st.pos[s][0] = snap(st.pos[s][0] + (rnd() * 2 - 1) * big);
     st.pos[s][1] = snap(st.pos[s][1] + (rnd() * 2 - 1) * big);
   } else if (r < 0.62) {
-    // Desliza un grupo: todas las estaciones por debajo de una altura bajan o suben (abre espacio).
-    const y0 = pick(ids.map((s) => st.pos[s][1])), dy = pick([-10, -5, 5, 10, 15]);
-    for (const s of ids) if (st.pos[s][1] >= y0) st.pos[s][1] += dy;
+    // Desliza un grupo sobre el eje largo: todas las estaciones más allá de un punto se alejan o se acercan (abre espacio).
+    const y0 = pick(ids.map((s) => st.pos[s][AX])), dy = pick([-10, -5, 5, 10, 15]);
+    for (const s of ids) if (st.pos[s][AX] >= y0) st.pos[s][AX] += dy;
   } else if (r < 0.72) {
     st.side[pick(ids)] = pick(['l', 'r', 't', 'b']);
   } else if (r < 0.84) {
@@ -170,7 +205,7 @@ function mutate(st) {
 
 function summary(tag, e) {
   const bands = Object.keys(e.bands).sort((a, b) => a - b).map((b) => e.bands[b]);
-  console.log(`${tag}: reglas rotas ${e.hard}, vías encimadas ${e.overlaps} (+${e.nearOverlaps} salidas juntas), cruces ${e.crossings}, quiebres ${e.bends}, tinta ${e.ink}, alto ${e.height}, estaciones por franja de 100 [${bands.join(' ')}]`);
+  console.log(`${tag}: reglas rotas ${e.hard}, vías encimadas ${e.overlaps} (+${e.nearOverlaps} salidas juntas), cruces ${e.crossings}, quiebres ${e.bends}, tinta ${e.ink}, aire ${e.air}, alto ${e.height}, estaciones por franja de 100 [${bands.join(' ')}]`);
 }
 
 // Elige la insignia que cumple (con el resto fijo): ayuda a arrancar desde el mapa actual.
@@ -188,6 +223,7 @@ function fixBadges(st) {
 
 const start = initial();
 const before = evaluate(start);
+console.log(`trazo ${VARIANT}: ancho ${WIDTH}, y hasta ${MAX_Y}, ${ITER} vueltas, semilla ${SEED}`);
 summary('antes (con tramos a 45°)', before);
 fixBadges(start);
 
@@ -212,21 +248,29 @@ if (bestE.overlaps) console.log('Vías encimadas: ' + mapOverlaps(bestE.lay, bes
 console.log('Cruces que quedan: ' + (mapCrossings(bestE.lay, bestE.lines).join(', ') || 'ninguno'));
 
 // ---------- Escritura ----------
+// Cada propiedad va en un renglón propio («    map: {…},»). Se quitan los renglones de las llaves del trazo y se ponen los
+// nuevos donde estaba su map (o al final de la línea, si es la primera vez); la última propiedad queda sin coma.
 if (WRITE) {
   if (bestE.hard) { console.error('No se escribe: el resultado rompe reglas del mapa.'); process.exit(1); }
   let src = fs.readFileSync(DATA, 'utf8');
+  const own = new RegExp('^    (' + K.map + '|' + K.bends + '|' + K.badge + '): ');
   for (const l of bestE.lines) {
     const at = src.indexOf('id: "' + l.id + '"');
     if (at === -1) throw new Error('no encuentro ' + l.id);
     const end = src.indexOf('\n  }', at);
-    let block = src.slice(at, end);
-    const mapTxt = '{ ' + l.stations.map((s) => JSON.stringify(s) + ': [' + l.map[s][0] + ', ' + l.map[s][1] + ', ' + JSON.stringify(l.map[s][2]) + ']').join(', ') + ' }';
-    // En cada línea, map es la penúltima propiedad y badge la última: se reemplazan las dos (y bends, si había).
-    block = block.replace(/\n    bends: \{[^\n]*\},?/, '').replace(/\n    badge: \[[^\n]*\],?/, '');
-    const bendsTxt = Object.keys(l.bends).length ? ',\n    bends: { ' + Object.keys(l.bends).map((k) => JSON.stringify(k) + ': ' + JSON.stringify(l.bends[k])).join(', ') + ' }' : '';
-    block = block.replace(/\n    map: \{[^\n]*\},?/, '\n    map: ' + mapTxt + bendsTxt + ',\n    badge: [' + l.badge[0] + ', ' + l.badge[1] + ']');
-    src = src.slice(0, at) + block + src.slice(end);
+    const rows = src.slice(at, end).split('\n');
+    let ins = -1;
+    for (let i = rows.length - 1; i >= 0; i--) if (own.test(rows[i])) { rows.splice(i, 1); ins = i; }
+    if (ins === -1) ins = rows.length;
+    const m = l[K.map], b = l[K.bends], bg = l[K.badge];
+    const add = ['    ' + K.map + ': { ' + l.stations.map((s) => JSON.stringify(s) + ': [' + m[s][0] + ', ' + m[s][1] + ', ' + JSON.stringify(m[s][2]) + ']').join(', ') + ' },'];
+    if (Object.keys(b).length) add.push('    ' + K.bends + ': { ' + Object.keys(b).map((k) => JSON.stringify(k) + ': ' + JSON.stringify(b[k])).join(', ') + ' },');
+    add.push('    ' + K.badge + ': [' + bg[0] + ', ' + bg[1] + '],');
+    if (ins === rows.length && !rows[ins - 1].endsWith(',')) rows[ins - 1] += ',';
+    rows.splice(ins, 0, ...add);
+    rows[rows.length - 1] = rows[rows.length - 1].replace(/,$/, '');
+    src = src.slice(0, at) + rows.join('\n') + src.slice(end);
   }
   fs.writeFileSync(DATA, src);
-  console.log('Escrito en js/data-lineas.js');
+  console.log('Escrito en js/data-lineas.js (' + K.map + ', ' + K.bends + ', ' + K.badge + ')');
 }

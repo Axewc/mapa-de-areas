@@ -110,6 +110,8 @@ function paintScreen(name, keep, first, fromTab) {
   Object.keys(screens).forEach(function (k) { screens[k].hidden = (k !== name); });
   // El mapa 3D libera su escena al salir de la pantalla Mapa (renderMapa lo vuelve a montar).
   if (name !== 'mapa' && typeof Metro3D !== 'undefined') Metro3D.destroy();
+  // El Mapa ocupa la pantalla entre su cabecera y la barra: sin el relleno inferior del cuerpo (css/app.css).
+  document.documentElement.classList.toggle('on-mapa', name === 'mapa');
   var bar = document.getElementById('tabbar');
   if (bar) {
     bar.hidden = !!NO_TABBAR[name];

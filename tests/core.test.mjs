@@ -7,11 +7,11 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   reviewItem, stationProgress, lineProgress, isVisited, itemIds,
-  currentStation, getQuestion, validState, emptyState,
+  currentStation, trainStop, getQuestion, validState, emptyState,
   buildSession, enqueueRepeat, describeSession, nextDue,
   recordAnswer, finishSession, setGoal, totalXp, level, weekKey, streak, mergeState,
   applyShortcut, sessionTail, segmentOffsets, lineasFor,
-  mapLabelLines, mapMarkerW, mapLayout, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent
+  mapLabelLines, mapMarkerW, mapLayout, mapVariantFor, lineBox, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent
 } = require('../js/core.js');
 const { LINEAS } = require('../js/data-lineas.js');
 const { ESTACIONES } = require('../js/data-estaciones.js');
@@ -105,6 +105,22 @@ test('currentStation devuelve null si todo está visto; no muta argumentos', () 
   reviewItem(prev, true, '2026-11-10', 5);
   assert.deepEqual(prev, { b: 1, due: 'x', t: 0 });
   assert.equal(JSON.stringify(st), copy);
+});
+
+test('trainStop: parada en la estación actual, con su nombre en el cartel', () => {
+  const line = { id: 'x', n: 3, stations: ['a', 'b', 'c', 'd'] };
+  assert.deepEqual(trainStop(line, 'c', { c: { name: 'Ce' } }), { stopIdx: 2, done: false, label: 'L3 · próxima: Ce' });
+});
+test('trainStop: sin estación actual, la línea está completa y el tren para en la última', () => {
+  const line = { id: 'x', n: 3, stations: ['a', 'b', 'c', 'd'] };
+  assert.deepEqual(trainStop(line, null, {}), { stopIdx: 3, done: true, label: 'L3 · línea completa' });
+});
+test('trainStop con datos reales: L1 (edar-dev-jr) con SQL como actual', () => {
+  const line = LINEAS.find(l => l.id === 'edar-dev-jr');
+  const r = trainStop(line, 'sql', ESTACIONES);
+  assert.equal(r.label, 'L1 · próxima: SQL');
+  assert.equal(r.stopIdx, line.stations.indexOf('sql'));
+  assert.equal(r.done, false);
 });
 
 test('primera sesión: 5 pasos nuevos de la primera estación de la meta', () => {
@@ -862,4 +878,50 @@ test('validQuiz rechaza otra versión, t no finito y formas que no son intento',
   assert.equal(validQuiz([ok8()], Q8), false);
   assert.equal(validQuiz(ok8(), null), false);
   assert.equal(validQuiz(ok8(), SETS[2]), false, 'set de 10 preguntas');
+});
+
+test('mapLayout: variante h usa mapH/bendsH/badgeH y ancho 760; sin variante es v', () => {
+  const STx = { a: { name: 'A' }, b: { name: 'B' } };
+  const lines = [{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [10, 10], b: [20, 20] }, mapH: { a: [50, 60], b: [150, 60] }, badge: [5, 5], badgeH: [30, 30] }];
+  const h = mapLayout(lines, STx, 'h');
+  assert.equal(h.variant, 'h');
+  assert.equal(h.width, 760);
+  assert.equal(h.byId.a.x, 50);
+  assert.equal(h.byId.b.y, 60);
+  assert.equal(h.badges[0].x, 30);
+  const v = mapLayout(lines, STx, 'v'), d = mapLayout(lines, STx);
+  assert.equal(v.variant, 'v');
+  assert.equal(v.width, MAP_GEO.width);
+  assert.equal(d.variant, 'v');
+  assert.deepEqual({ ...d, variant: 0 }, { ...v, variant: 0 });
+});
+
+test('mapCrossings y mapOverlaps leen bendsH con el trazo horizontal', () => {
+  // a(0,0)→b(100,50): con 'd' sale en diagonal a (50,50) y sigue recto; con 's' va recto a (50,0) y baja en diagonal.
+  // c(60,-10)→d(60,30) es vertical en x = 60: solo cruza la ruta 's'.
+  const ST = { a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' }, d: { name: 'D' } };
+  const m = { a: [100, 100], b: [200, 150], c: [160, 90], d: [160, 130] };
+  const lines = [
+    { id: 'p', n: 1, stations: ['a', 'b'], map: m, mapH: m, bends: {}, bendsH: { 'a|b': 's' } },
+    { id: 'q', n: 2, stations: ['c', 'd'], map: m, mapH: m }
+  ];
+  assert.deepEqual(mapCrossings(mapLayout(lines, ST, 'v'), lines), []);
+  assert.deepEqual(mapCrossings(mapLayout(lines, ST, 'h'), lines), ['a|b x c|d']);
+  const sob = [{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [0, 0], b: [100, 0] }, mapH: { a: [0, 0], b: [100, 0] } },
+    { id: 'q', n: 2, stations: ['c', 'd'], map: { c: [20, 40], d: [80, 40] }, mapH: { c: [20, 0], d: [80, 0] } }];
+  assert.deepEqual(mapOverlaps(mapLayout(sob, ST, 'v'), sob), []);
+  assert.deepEqual(mapOverlaps(mapLayout(sob, ST, 'h'), sob), ['a|b sobre c|d']);
+});
+
+test('mapVariantFor: horizontal solo si es más ancho que alto', () => {
+  assert.equal(mapVariantFor(844, 390), 'h');
+  assert.equal(mapVariantFor(390, 844), 'v');
+  assert.equal(mapVariantFor(500, 500), 'v');
+});
+
+test('lineBox: caja de tramos y estaciones de la línea, con margen; null si no existe', () => {
+  const STx = { a: { name: 'A' }, b: { name: 'B' } };
+  const lay = mapLayout([{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [40, 40], b: [100, 40] } }], STx);
+  assert.deepEqual(lineBox(lay, 'p', 10), { x0: 23, y0: 23, x1: 117, y1: 57 });
+  assert.equal(lineBox(lay, 'no-existe', 0), null);
 });

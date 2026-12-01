@@ -108,6 +108,17 @@ function currentStation(state, line, stations) {
   return null;
 }
 
+// Parada del tren de la meta en el mapa 3D: el índice de la estación actual en la línea (o el de la última, si ya no hay
+// actual), si la línea está completa y el cartel («L1 · próxima: SQL» o «L1 · línea completa»). stations da los nombres.
+function trainStop(line, curId, stations) {
+  var last = line.stations.length - 1;
+  var done = curId === null || curId === undefined;
+  var i = done ? -1 : line.stations.indexOf(curId);
+  var st = !done && stations ? stations[curId] : null;
+  return { stopIdx: i >= 0 ? i : last, done: done,
+    label: 'L' + line.n + (done ? ' · línea completa' : ' · próxima: ' + (st ? st.name : curId)) };
+}
+
 // Ítems con caja 1 o más cuya estación existe y cuyo índice es 0 a 5.
 function coreSeenItems(state, stations) {
   var out = [];
@@ -448,10 +459,11 @@ function octiOffset(pts, o) {
 
 // Cruces entre tramos de estaciones distintas (sin contar los que comparten una estación ni los paralelos de un mismo
 // tramo): cada par de pares de estaciones se cuenta una vez. Es la medida de qué tan enredado está el mapa.
+// Los quiebres salen de bends o, si layout es del trazo horizontal, de bendsH.
 function mapRoutes(layout, lines) {
   var routes = [], seen = {}, i, j, a, b;
   for (i = 0; i < lines.length; i++) {
-    var l = lines[i], bends = l.bends || {};
+    var l = lines[i], bends = (layout.variant === 'h' ? l.bendsH : l.bends) || {};
     for (j = 1; j < l.stations.length; j++) {
       a = layout.byId[l.stations[j - 1]]; b = layout.byId[l.stations[j]];
       if (!a || !b) continue;
@@ -512,7 +524,7 @@ function mapOverlaps(layout, lines, maxShared) {
 // Dibujo del mapa (unidades del viewBox de 360 de ancho; a 390 px de pantalla 1 unidad ≈ 1 px).
 // Etiquetas de 12 con interlineado 14. Una estación normal es un círculo de radio r; una compartida,
 // una píldora con un punto por línea. Lado de la etiqueta: 'l', 'r' (por defecto), 't' (arriba) o 'b' (abajo).
-var MAP_GEO = { width: 360, font: 12, lineH: 14, r: 7, dotGap: 8, pillH: 18, gap: 7, stroke: 7, wrapW: 120, badgeW: 26, badgeH: 16 };
+var MAP_GEO = { width: 360, font: 12, lineH: 14, r: 7, dotGap: 8, pillH: 18, gap: 7, stroke: 7, wrapW: 120, badgeW: 26, badgeH: 16, widthH: 760 };
 
 // Ancho estimado de un texto a 12 px, holgado: el mayor entre IBM Plex Sans e Inter en negrita (la estación actual va en negrita).
 function mapTextW(t) {
@@ -548,12 +560,12 @@ function mapMarkerW(n) { return n > 1 ? (n - 1) * MAP_GEO.dotGap + MAP_GEO.pillH
 
 // Geometría completa: estaciones (en orden de línea, sin repetir), tramos de cada línea con su desplazamiento
 // paralelo (segmentOffsets, perpendicular al tramo en el sentido de su clave) y caja estimada de cada etiqueta.
-function mapLayout(lines, stations) {
-  var G = MAP_GEO, offs = segmentOffsets(lines), nodes = [], byId = {}, paths = {}, maxY = 0, i, j;
+function mapLayout(lines, stations, variant) {
+  var G = MAP_GEO, hz = variant === 'h', offs = segmentOffsets(lines), nodes = [], byId = {}, paths = {}, maxY = 0, i, j;
   for (i = 0; i < lines.length; i++) {
     var l = lines[i];
     for (j = 0; j < l.stations.length; j++) {
-      var id = l.stations[j], c = l.map[id];
+      var id = l.stations[j], c = (hz ? l.mapH : l.map)[id];
       if (!c || !stations[id]) continue;
       if (!byId[id]) {
         byId[id] = { id: id, x: c[0], y: c[1], side: c[2] || 'r', lines: [] };
@@ -581,7 +593,7 @@ function mapLayout(lines, stations) {
     if (nd.y > maxY) maxY = nd.y;
   }
   for (i = 0; i < lines.length; i++) {
-    var ln = lines[i], segs = [], bends = ln.bends || {};
+    var ln = lines[i], segs = [], bends = (hz ? ln.bendsH : ln.bends) || {};
     for (j = 1; j < ln.stations.length; j++) {
       var a = byId[ln.stations[j - 1]], b = byId[ln.stations[j]];
       if (!a || !b) continue;
@@ -600,12 +612,33 @@ function mapLayout(lines, stations) {
   for (i = 0; i < lines.length; i++) {
     var bl = lines[i], first = byId[bl.stations[0]];
     if (!first) continue;
-    var bc = bl.badge || [first.x, first.y - 24];
+    var bc = (hz ? bl.badgeH : bl.badge) || [first.x, first.y - 24];
     badges.push({ line: bl.id, n: bl.n, x: bc[0], y: bc[1],
       box: { x0: bc[0] - G.badgeW / 2, x1: bc[0] + G.badgeW / 2, y0: bc[1] - G.badgeH / 2, y1: bc[1] + G.badgeH / 2 } });
     if (bc[1] > maxY) maxY = bc[1];
   }
-  return { width: G.width, height: maxY + 40, nodes: nodes, byId: byId, paths: paths, badges: badges };
+  return { width: hz ? G.widthH : G.width, height: maxY + 40, nodes: nodes, byId: byId, paths: paths, badges: badges, variant: hz ? 'h' : 'v' };
+}
+
+// Trazo horizontal si la pantalla es más ancha que alta; si no, vertical.
+function mapVariantFor(w, h) { return w > h ? 'h' : 'v'; }
+
+// Caja de los tramos y las estaciones de una línea, agrandada en pad; null si la línea no existe.
+function lineBox(layout, lineId, pad) {
+  var segs = layout.paths[lineId];
+  if (!segs) return null;
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i;
+  function add(ax, ay, bx, by) { x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx); y1 = Math.max(y1, by); }
+  for (i = 0; i < segs.length; i++) {
+    add(Math.min(segs[i][0], segs[i][2]), Math.min(segs[i][1], segs[i][3]), Math.max(segs[i][0], segs[i][2]), Math.max(segs[i][1], segs[i][3]));
+  }
+  for (i = 0; i < layout.nodes.length; i++) {
+    var n = layout.nodes[i];
+    if (n.lines.indexOf(lineId) < 0) continue;
+    add(n.x - n.w / 2, n.y - n.h / 2, n.x + n.w / 2, n.y + n.h / 2);
+  }
+  if (x0 === Infinity) return null;
+  return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
 }
 
 // ¿El tramo (x1,y1)-(x2,y2) toca la caja (agrandada en pad)? Recorte de Liang-Barsky.
@@ -830,7 +863,7 @@ if (typeof module !== 'undefined') module.exports = {
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,
   reviewItem: reviewItem, stationProgress: stationProgress, isVisited: isVisited,
-  lineProgress: lineProgress, currentStation: currentStation,
+  lineProgress: lineProgress, currentStation: currentStation, trainStop: trainStop,
   buildSession: buildSession, enqueueRepeat: enqueueRepeat, describeSession: describeSession,
   nextDue: nextDue,
   XP: XP, recordAnswer: recordAnswer, finishSession: finishSession, setGoal: setGoal,
@@ -838,5 +871,5 @@ if (typeof module !== 'undefined') module.exports = {
   applyShortcut: applyShortcut, sessionTail: sessionTail,
   segmentOffsets: segmentOffsets, lineasFor: lineasFor,
   lineForArea: lineForArea, suggestLine: suggestLine, whyAnswers: whyAnswers, validQuiz: validQuiz,
-  MAP_GEO: MAP_GEO, mapTextW: mapTextW, coreSegHitsBox: coreSegHitsBox, mapLabelLines: mapLabelLines, mapMarkerW: mapMarkerW, mapLayout: mapLayout, mapIssues: mapIssues, octiRoute: octiRoute, octiOffset: octiOffset, mapCrossings: mapCrossings, mapOverlaps: mapOverlaps
+  MAP_GEO: MAP_GEO, mapTextW: mapTextW, coreSegHitsBox: coreSegHitsBox, mapLabelLines: mapLabelLines, mapMarkerW: mapMarkerW, mapLayout: mapLayout, mapVariantFor: mapVariantFor, lineBox: lineBox, mapIssues: mapIssues, octiRoute: octiRoute, octiOffset: octiOffset, mapCrossings: mapCrossings, mapOverlaps: mapOverlaps
 };

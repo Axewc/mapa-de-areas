@@ -187,8 +187,9 @@ async function visualPass(browser, viewport, colorScheme) {
   assert.ok(ring.every((c) => c !== 'none'), 'aro de foco visible: ' + ring.join(' / '));
   if (SHOTS) {
     const r = await page.locator('#s-mapa [data-station=sql]').boundingBox();
-    await page.screenshot({ path: path.join(SHOTS, tag + '-mapa-foco.png'), clip: { x: Math.max(0, r.x - 120), y: r.y - 120, width: 300, height: 260 }, animations: 'disabled' });
+    await page.screenshot({ path: path.join(SHOTS, tag + '-mapa-foco.png'), clip: { x: Math.max(0, r.x - 120), y: Math.max(0, r.y - 120), width: 300, height: 260 }, animations: 'disabled' });
   }
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=edar-dev-jr]');
   await page.waitForSelector('#s-linea:not([hidden])');
   await check('linea');
@@ -277,6 +278,35 @@ async function visualPass(browser, viewport, colorScheme) {
   await ctxT.close();
 }
 
+// Mapa a pantalla completa en teléfono a lo alto y a lo ancho y en escritorio: encuadre de la meta, todo el trazo y el
+// panel abierto. Sin scroll en ningún sentido, etiquetas sin encimarse y el trazo que toca según el escenario.
+const MAPA_VIEWPORTS = [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 900 }];
+async function mapaVisual(browser, viewport, colorScheme) {
+  const tag = viewport.width + 'x' + viewport.height + '-' + colorScheme;
+  const ctx = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
+  const { page, errors } = await openHome(ctx, { local: JSON.stringify(progressState()) });
+  await page.click('#tabbar [data-tab=mapa]');
+  await page.waitForFunction(() => window.MapStage && MapStage.ready && !document.getElementById('s-mapa').hidden);
+  const shoot = async (name) => {
+    const m = await page.evaluate(() => ({ h: document.documentElement.scrollWidth <= window.innerWidth, v: document.scrollingElement.scrollHeight <= window.innerHeight + 1 }));
+    assert.ok(m.h, 'scroll horizontal en ' + name + ' (' + tag + ')');
+    assert.ok(m.v, 'scroll vertical en ' + name + ' (' + tag + ')');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mapa-' + tag + '-' + name + '.png'), animations: 'disabled' });
+  };
+  const want = viewport.width > viewport.height ? 'h' : 'v';
+  assert.equal(await page.evaluate(() => MapStage.variant), want, 'trazo ' + want + ' (' + tag + ')');
+  await shoot('meta');
+  assert.deepEqual(await mapLabelProblems(page), [], 'etiquetas del mapa (' + tag + ')');
+  await page.evaluate(() => MapStage.fitAll());
+  await shoot('todo');
+  await page.evaluate(() => MapStage.fitGoal());
+  await openSheet(page);
+  await page.waitForTimeout(300);
+  await shoot('panel');
+  assert.deepEqual(errors, [], 'errores de JS en el Mapa (' + tag + ')');
+  await ctx.close();
+}
+
 // Línea en miniatura de Hoy: con cada una de las líneas como meta, a 320, 360 y 390 px, ninguna etiqueta se corta
 // (ni en ancho ni con «…» por exceso de renglones), ninguna palabra se parte a media palabra, ninguna se encima con otra
 // y la página no se desborda.
@@ -331,8 +361,12 @@ async function miniLineScenarios(browser, setStep) {
 // estación ni con un tramo, y que la estimación de core.js (mapLayout) sea holgada respecto a lo dibujado.
 async function mapLabelProblems(page) {
   return page.evaluate(() => {
+    // Mide el dibujo completo en unidades del mapa (getBBox no depende del encuadre), a escala natural: la medida del texto
+    // varía alrededor de 1 unidad con la escala de pantalla (redondeo de la letra) y la estimación de core.js es para 12 px.
     const svg = document.querySelector('#s-mapa svg.metro');
-    const lay = mapLayout(LINEAS, ESTACIONES);
+    const lay = mapLayout(LINEAS, ESTACIONES, MapStage.variant);
+    const vb0 = svg.getAttribute('viewBox');
+    svg.setAttribute('viewBox', '0 0 ' + svg.clientWidth + ' ' + svg.clientHeight);
     const out = [];
     const boxes = [];
     svg.querySelectorAll('[data-station]').forEach((g) => {
@@ -341,7 +375,7 @@ async function mapLabelProblems(page) {
       const b = { x0: t.x, x1: t.x + t.width, y0: t.y, y1: t.y + t.height, id };
       const est = lay.byId[id].label.box;
       if (b.x0 < est.x0 - 1 || b.x1 > est.x1 + 1) out.push('estimación corta: ' + id + ' ' + JSON.stringify([b.x0, b.x1, est.x0, est.x1]));
-      if (b.x0 < 0 || b.x1 > 360) out.push('etiqueta fuera del lienzo: ' + id);
+      if (b.x0 < 0 || b.x1 > lay.width) out.push('etiqueta fuera del lienzo: ' + id);
       boxes.push(b);
     });
     svg.querySelectorAll('[data-badge]').forEach((g) => {
@@ -349,7 +383,7 @@ async function mapLabelProblems(page) {
       const r = g.querySelector('rect').getBBox(), t = g.querySelector('text').getBBox();
       // El texto de la insignia cabe en su rectángulo, con 2 de aire a los lados.
       if (t.x < r.x + 2 || t.x + t.width > r.x + r.width - 2 || t.y < r.y - 1 || t.y + t.height > r.y + r.height + 1) out.push('texto fuera de la insignia: ' + lid);
-      if (r.x < 0 || r.x + r.width > 360) out.push('insignia fuera del lienzo: ' + lid);
+      if (r.x < 0 || r.x + r.width > lay.width) out.push('insignia fuera del lienzo: ' + lid);
       boxes.push({ x0: r.x, x1: r.x + r.width, y0: r.y, y1: r.y + r.height, id: 'insignia ' + lid });
     });
     const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -362,6 +396,7 @@ async function mapLabelProblems(page) {
         if (lay.paths[lid].some((sg) => coreSegHitsBox(sg, boxes[i], 3.5))) out.push('etiqueta sobre línea: ' + boxes[i].id + ' / ' + lid);
       });
     }
+    svg.setAttribute('viewBox', vb0);
     return out;
   });
 }
@@ -375,6 +410,15 @@ async function shortcutAnswer(page, id, rights) {
   }
 }
 
+// Abre el panel «Líneas y leyenda» del Mapa (la lista de líneas vive ahí).
+async function openSheet(page) {
+  await page.waitForSelector('#s-mapa .sheet-toggle');
+  if (await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded') !== 'true') await page.click('#s-mapa .sheet-toggle');
+  await page.waitForSelector('#s-mapa .sheet-body:not([hidden])');
+}
+
+const mapViewBox = (page) => page.evaluate(() => document.querySelector('#s-mapa svg.metro').getAttribute('viewBox').split(/[ ,]+/).map(Number));
+
 async function mapaScenarios(browser, setStep) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const { page, errors } = await openHome(ctx, { clock: '2026-11-11T12:00:00', local: JSON.stringify({ v: 2, goal: 'edar-dev-jr', goalT: 1, items: {}, days: {} }) });
@@ -383,7 +427,8 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForSelector('#s-mapa:not([hidden]) svg');
   assert.equal(await page.locator('#s-mapa svg [data-station]').count(), 38);
   assert.equal(await page.locator('#s-mapa .line-list [data-line]').count(), 12);
-  assert.match(await page.getAttribute('#s-mapa svg', 'viewBox'), /^0 0 360 \d+$/);
+  await page.waitForFunction(() => window.MapStage && MapStage.ready, null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => MapStage.variant), 'v', 'trazo vertical en un teléfono a lo alto');
   assert.equal(await page.getAttribute('#s-mapa svg', 'role'), 'group');
   assert.equal(await page.locator('#s-mapa svg polyline.trk').count(), 12);
   assert.equal(await page.getAttribute('#s-mapa [data-station=sql]', 'role'), 'link');
@@ -392,16 +437,112 @@ async function mapaScenarios(browser, setStep) {
   // Insignias «L#» al inicio de cada línea, ocultas para lectores de pantalla.
   assert.deepEqual(await page.locator('#s-mapa svg [data-badge] text').allTextContents(), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12']);
   assert.equal(await page.getAttribute('#s-mapa svg g.badges', 'aria-hidden'), 'true');
-  const badgeFs = await page.evaluate(() => {
+  // Tamaño real de la letra (insignias y etiquetas) en el encuadre de inicio, con la escala del viewBox.
+  const fonts = await page.evaluate(() => {
     const svg = document.querySelector('#s-mapa svg.metro');
-    return svg.getBoundingClientRect().width / 360 * parseFloat(getComputedStyle(svg.querySelector('[data-badge] text')).fontSize);
+    const k = svg.getScreenCTM().a;
+    return { badge: k * parseFloat(getComputedStyle(svg.querySelector('[data-badge] text')).fontSize),
+      label: k * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize) };
   });
-  assert.ok(badgeFs >= 10, 'letra de insignia de ' + badgeFs + ' px');
+  assert.ok(fonts.badge >= 10, 'letra de insignia de ' + fonts.badge + ' px');
+  // Tamaño real de la letra de las etiquetas a 390 px: al menos 11 px.
+  assert.ok(fonts.label >= 11, 'letra de etiqueta de ' + fonts.label + ' px');
+
+  setStep('mapa a pantalla completa: escenario, encuadre y gestos');
+  const fill = await page.evaluate(() => {
+    const s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+    return { bottom: s.bottom, bar: document.getElementById('tabbar').getBoundingClientRect().top,
+      sh: document.scrollingElement.scrollHeight, ih: window.innerHeight };
+  });
+  assert.ok(fill.bottom <= fill.bar + 1 && fill.bottom >= fill.bar - 1, 'el escenario llega a la barra: ' + JSON.stringify(fill));
+  assert.ok(fill.sh <= fill.ih + 1, 'sin scroll vertical en el Mapa: ' + JSON.stringify(fill));
+  // Encuadre de inicio: la caja de la línea meta (más margen) cabe y el mapa está acercado.
+  const home = await mapViewBox(page);
+  const goalBox = await page.evaluate(() => lineBox(mapLayout(LINEAS, ESTACIONES, 'v'), 'edar-dev-jr', 40));
+  assert.ok(home[0] <= goalBox.x0 + 0.5 && home[1] <= goalBox.y0 + 0.5 && home[0] + home[2] >= goalBox.x1 - 0.5 && home[1] + home[3] >= goalBox.y1 - 0.5, 'la meta cabe: ' + home + ' / ' + JSON.stringify(goalBox));
+  assert.ok(home[2] < 360, 'encuadre de la meta, no todo el trazo: ' + home);
+  const stageBox = await page.locator('#s-mapa .map-stage').boundingBox();
+  const mid = { x: stageBox.x + stageBox.width / 2, y: stageBox.y + stageBox.height / 2 };
+  // El arrastre empieza sobre una estación (SQL, a la vista en el encuadre de la meta): mueve el mapa y no la abre.
+  const sqlBox = await page.locator('#s-mapa [data-station=sql] circle.hit').boundingBox();
+  const sq = { x: sqlBox.x + sqlBox.width / 2, y: sqlBox.y + sqlBox.height / 2 };
+  assert.ok(sq.x > stageBox.x && sq.x < stageBox.x + stageBox.width && sq.y > stageBox.y && sq.y < stageBox.y + stageBox.height - 56, 'SQL a la vista: ' + JSON.stringify(sq));
+  assert.equal(await page.evaluate((p) => !!document.elementFromPoint(p.x, p.y).closest('[data-station=sql]'), sq), true, 'el arrastre empieza sobre SQL');
+  await page.mouse.move(sq.x, sq.y);
+  await page.mouse.down();
+  await page.mouse.move(sq.x + 80, sq.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const dragged = await mapViewBox(page);
+  assert.ok(dragged[0] < home[0] - 1, 'arrastrar a la derecha mueve el mapa: ' + home + ' → ' + dragged);
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'la página no se desplaza');
+  assert.equal(await page.isVisible('#s-mapa'), true, 'el arrastre desde SQL no abre la estación');
+  assert.equal(await page.isVisible('#s-estacion'), false, 'el arrastre desde SQL no abre la estación');
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.wheel(0, -300);
+  await page.waitForFunction((w) => +document.querySelector('#s-mapa svg.metro').getAttribute('viewBox').split(' ')[2] < w, dragged[2], { timeout: 3000 });
+  await page.focus('#s-mapa .map-stage');
+  const beforeKey = await mapViewBox(page);
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual((await mapViewBox(page))[0], beforeKey[0], 'la flecha mueve el mapa');
+  await page.keyboard.press('0');
+  const back = await mapViewBox(page);
+  assert.ok(back.every((v, i) => Math.abs(v - home[i]) < 0.5), '0 vuelve al encuadre de la meta: ' + back + ' / ' + home);
+
+  setStep('mapa: panel «Líneas y leyenda»');
+  assert.equal(await page.textContent('#s-mapa .sheet-toggle'), 'Líneas y leyenda');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'false');
+  const ctl = await page.getAttribute('#s-mapa .sheet-toggle', 'aria-controls');
+  assert.equal(await page.evaluate((id) => document.getElementById(id).classList.contains('sheet-body'), ctl), true, 'aria-controls apunta al contenido');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), false);
+  const shut = await page.locator('#s-mapa .map-sheet').boundingBox();
+  assert.ok(Math.abs(shut.height - 56) <= 1, 'panel recogido de 56 px: ' + shut.height);
+  await page.click('#s-mapa .sheet-toggle');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'true');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), true);
+  assert.equal(await page.locator('#s-mapa .sheet-body .line-list [data-line]').count(), 12);
+  assert.equal(await page.locator('#s-mapa .sheet-body .map-key').count(), 1);
+  await page.waitForFunction(() => {
+    const p = document.querySelector('#s-mapa .map-sheet').getBoundingClientRect().height;
+    const s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect().height;
+    return Math.abs(p - s / 2) <= 2;
+  }, null, { timeout: 3000 });
+  // La rueda sobre el panel desplaza la lista y no llega al mapa.
+  const vbSheet = await mapViewBox(page);
+  const body = await page.locator('#s-mapa .sheet-body').boundingBox();
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2);
+  await page.mouse.wheel(0, 200);
+  await page.waitForFunction(() => document.querySelector('#s-mapa .sheet-body').scrollTop > 0, null, { timeout: 3000 });
+  assert.deepEqual(await mapViewBox(page), vbSheet, 'la rueda sobre el panel no mueve el mapa');
+  await page.click('#s-mapa .sheet-toggle');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'false');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), false);
+
+  setStep('mapa: al girar el teléfono cambia al trazo horizontal y conserva el foco');
+  await page.focus('#s-mapa [data-station=sql]');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction(() => MapStage.variant === 'h' && MapStage.ready, null, { timeout: 5000 });
+  const turned = await page.evaluate(() => {
+    const a = document.activeElement, s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    return { id: a.getAttribute('data-station'), inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom,
+      cx: +a.querySelector('circle.hit').getAttribute('cx'), want: mapLayout(LINEAS, ESTACIONES, 'h').byId.sql.x,
+      sh: document.scrollingElement.scrollHeight, ih: window.innerHeight };
+  });
+  assert.equal(turned.id, 'sql', 'la estación enfocada conserva el foco');
+  assert.ok(turned.inside, 'y queda dentro del escenario');
+  assert.equal(turned.cx, turned.want, 'el SVG dibuja el trazo horizontal (760 de ancho)');
+  assert.ok(turned.sh <= turned.ih + 1, 'sin scroll vertical a 844×390');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => MapStage.variant === 'v' && MapStage.ready, null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-station')), 'sql', 'el foco vuelve con el giro');
+
   // Las insignias no roban toques: en cada punto del área táctil (radio 22) de una estación que cae dentro
-  // de una insignia, el elemento que recibe el toque es esa estación.
+  // de una insignia, el elemento que recibe el toque es esa estación. Se mide con todo el trazo a la vista.
   const stolen = await page.evaluate(() => {
+    MapStage.fitAll();
     const svg = document.querySelector('#s-mapa svg.metro');
-    const lay = mapLayout(LINEAS, ESTACIONES);
+    const lay = mapLayout(LINEAS, ESTACIONES, MapStage.variant);
     const out = [];
     let checked = 0;
     lay.nodes.forEach((n) => {
@@ -428,12 +569,35 @@ async function mapaScenarios(browser, setStep) {
   assert.match(await page.textContent('#s-mapa .line-list [data-line=safe-soc]'), /L5[^]*Analista SOC[^]*SAFE[^]*0% listo/);
   assert.ok(await page.evaluate(noHScroll), 'sin scroll horizontal en el mapa');
   assert.deepEqual(await mapLabelProblems(page), [], 'etiquetas del mapa');
-  // Tamaño real de la letra de las etiquetas a 390 px: al menos 11 px.
-  const fs = await page.evaluate(() => {
-    const svg = document.querySelector('#s-mapa svg.metro');
-    return svg.getBoundingClientRect().width / 360 * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize);
-  });
-  assert.ok(fs >= 11, 'letra de etiqueta de ' + fs + ' px');
+  await page.evaluate(() => MapStage.fitGoal());
+
+  setStep('mapa: encuadre de inicio con áreas táctiles de 44 px y letra de 12 px (360×780, con y sin meta)');
+  for (const goal of [null, 'edar-dev-jr']) {
+    const c2 = await browser.newContext({ viewport: { width: 360, height: 780 } });
+    const g = await openHome(c2, { clock: '2026-11-11T12:00:00', local: JSON.stringify({ v: 2, goal, goalT: 1, items: {}, days: {} }) });
+    await g.page.evaluate(() => renderMapa());
+    await g.page.waitForFunction(() => window.MapStage && MapStage.ready && !document.getElementById('s-mapa').hidden);
+    const m = await g.page.evaluate(() => {
+      const svg = document.querySelector('#s-mapa svg.metro');
+      const st = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+      const small = [];
+      let seen = 0;
+      svg.querySelectorAll('[data-station] circle.hit').forEach((c) => {
+        const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (x < st.left || x > st.right || y < st.top || y > st.bottom - 56) return;
+        seen++;
+        if (r.width < 43.5 || r.height < 43.5) small.push(c.parentNode.getAttribute('data-station') + ' ' + r.width.toFixed(1));
+      });
+      const font = svg.getScreenCTM().a * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize);
+      return { seen, small, font };
+    });
+    const tag = goal ? 'con meta ' + goal : 'sin meta';
+    assert.ok(m.seen > 0, 'estaciones a la vista (' + tag + ')');
+    assert.deepEqual(m.small, [], 'áreas táctiles menores de 44 px (' + tag + ')');
+    assert.ok(m.font >= 12, 'letra de etiqueta de ' + m.font + ' px (' + tag + ')');
+    assert.deepEqual(g.errors, []);
+    await c2.close();
+  }
 
   setStep('estaciones con teclado');
   // Teclado: las estaciones se alcanzan con Tab y se abren con Enter o Espacio.
@@ -492,6 +656,7 @@ async function mapaScenarios(browser, setStep) {
   setStep('atajo con un error');
   await page.click('#s-estacion .topnav button');
   await page.waitForSelector('#s-mapa:not([hidden])');
+  await page.focus('#s-mapa [data-station=redes]'); // fuera del encuadre de la meta: el foco lo trae a la vista
   await page.click('#s-mapa [data-station=redes]');
   await page.waitForSelector('#s-estacion .shortcut');
   await shortcutAnswer(page, 'redes', [true, false]);
@@ -515,6 +680,7 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForSelector('#s-hoy:not([hidden])');
   // Desde el mapa, «Volver» regresa al mapa.
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=sears-datos-jr]');
   await page.waitForSelector('#s-linea:not([hidden])');
   assert.equal(await page.textContent('#s-linea .topnav button'), '← Mapa');
@@ -523,6 +689,7 @@ async function mapaScenarios(browser, setStep) {
 
   setStep('línea: elegir como meta');
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=safe-soc]');
   await page.waitForSelector('#s-linea:not([hidden])');
   const ficha = await page.textContent('#s-linea');
@@ -543,6 +710,7 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForFunction(() => /Meta cambiada a Analista SOC/.test(document.getElementById('notices').textContent));
   assert.equal((await localState(page)).goal, 'safe-soc');
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=safe-soc]');
   await page.waitForSelector('#s-linea:not([hidden])');
   assert.equal(await page.isDisabled('#s-linea button:has-text("Es tu meta")'), true);
@@ -1712,6 +1880,80 @@ async function cdnScenarios(browser, setStep) {
   await t.context.close();
 }
 
+// Centro en pantalla del botón de una estación del 3D.
+async function stationAt(page, id) {
+  const b = await page.locator('#s-mapa .m3-labels [data-station=' + id + ']').boundingBox();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+// Distancia de un punto { x, y } al borde más cercano de un rectángulo { x, y, width, height } (0 si cae dentro), y si dos
+// rectángulos se enciman.
+function rectDist(r, p) {
+  const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.width)), dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.height));
+  return Math.hypot(dx, dy);
+}
+function rectsHit(a, b) { return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height; }
+
+// Estado del encuadre 3D (se corre en la página): estaciones dentro de la parte visible del lienzo (arriba de la franja
+// del panel), las de la meta fuera, etiquetas visibles de menos de 12 px y botones de menos de 44 px.
+function m3Frame() {
+  const host = document.querySelector('#s-mapa .metro-3d').getBoundingClientRect();
+  const sheet = document.querySelector('#s-mapa .map-sheet').getBoundingClientRect();
+  const bottom = Math.min(host.bottom, sheet.top);
+  const out = { goal: 0, goalOut: [], all: 0, allOut: [], smallFont: [], smallHit: [] };
+  document.querySelectorAll('#s-mapa .m3-st').forEach((b) => {
+    const id = b.getAttribute('data-station'), q = b.getBoundingClientRect();
+    const x = q.left + q.width / 2, y = q.top + q.height / 2;
+    const inside = !b.classList.contains('off') && x >= host.left && x <= host.right && y >= host.top && y <= bottom;
+    if (inside) out.all++; else out.allOut.push(id);
+    if (b.classList.contains('on-goal')) { if (inside) out.goal++; else out.goalOut.push(id); }
+    if (q.width < 43.5 || q.height < 43.5) out.smallHit.push(id + ' ' + q.width.toFixed(1) + '×' + q.height.toFixed(1));
+    if (inside && !b.classList.contains('tiny')) {
+      const fs = parseFloat(getComputedStyle(b.querySelector('.m3-t')).fontSize);
+      if (fs < 11.95) out.smallFont.push(id + ' ' + fs.toFixed(1));
+    }
+  });
+  return out;
+}
+
+// Color de las 4 esquinas (a 4 px del borde) de la parte del escenario que no tapan la cabecera ni el panel, en una
+// captura de la página, comparado con --paper (más de 6 en algún canal es otro color). Lo que se mide es el fondo del
+// lienzo: los nombres (HTML) se ocultan para la captura, pero una vía o su sombra puede pasar justo por una esquina,
+// mientras que un tablero de fondo la cubre toda. Por eso cada esquina se mira en una rejilla de 3 × 3 puntos (a 0, 20 y
+// 40 px de la esquina, hacia dentro) y falla si menos de 3 son del color del papel. Devuelve las esquinas que fallan.
+async function paperCorners(page) {
+  const r = await page.evaluate(() => {
+    const st = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+    const hd = document.querySelector('#s-mapa .map-head').getBoundingClientRect();
+    const sh = document.querySelector('#s-mapa .map-sheet').getBoundingClientRect();
+    return { l: st.left, r: st.right, t: Math.max(st.top, hd.bottom), b: Math.min(st.bottom, sh.top),
+      paper: getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() };
+  });
+  await page.addStyleTag({ content: '#s-mapa .m3-labels, #s-mapa .m3-badges { visibility: hidden !important; }' });
+  const png = (await page.screenshot()).toString('base64');
+  await page.evaluate(() => { const s = document.head.lastElementChild; if (s && s.tagName === 'STYLE') s.remove(); });
+  const corners = [[r.l + 4, r.t + 4, 1, 1], [r.r - 5, r.t + 4, -1, 1], [r.l + 4, r.b - 5, 1, -1], [r.r - 5, r.b - 5, -1, -1]];
+  const pts = corners.map((c) => [[0, 0], [20, 0], [40, 0], [0, 20], [20, 20], [40, 20], [0, 40], [20, 40], [40, 40]].map((o) => [Math.round(c[0] + o[0] * c[2]), Math.round(c[1] + o[1] * c[3])]));
+  return page.evaluate(async (a) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + a.png;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    const hex = a.paper.replace('#', '');
+    const want = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const bad = [];
+    a.pts.forEach((grid) => {
+      const off = grid.map((p) => { const d = x.getImageData(p[0], p[1], 1, 1).data; return [p, d]; })
+        .filter((q) => [0, 1, 2].some((i) => Math.abs(q[1][i] - want[i]) > 6));
+      if (grid.length - off.length < 3) bad.push(off.map((q) => q[0].join(',') + ' rgb(' + q[1][0] + ',' + q[1][1] + ',' + q[1][2] + ')').join(' ') + ' ≠ ' + a.paper);
+    });
+    return bad;
+  }, { png, pts, paper: r.paper });
+}
+
 // Mapa en 3D (js/mapa-3d.js): botones accesibles iguales al SVG, conmutador 2D/3D recordado, arrastre sin abrir
 // estaciones, respaldo 2D con «reducir movimiento» o sin Three.js, y capturas con SHOTS_DIR.
 async function mapa3dScenarios(browser, setStep) {
@@ -1733,17 +1975,16 @@ async function mapa3dScenarios(browser, setStep) {
     assert.match(await page.getAttribute('#s-mapa .m3-labels [data-station=git]', 'aria-label'), /^Git, líneas L1, [^]*vista/);
     assert.equal(await page.getAttribute('#s-mapa .view-switch .vs-b:first-child', 'aria-pressed'), 'true');
     assert.ok(await page.evaluate(noHScroll), 'sin scroll horizontal con el 3D');
-    // Cada botón está dentro del lienzo y es visible.
-    const inside = await page.evaluate(() => {
-      const r = document.querySelector('#s-mapa .metro-3d').getBoundingClientRect();
-      return Array.prototype.every.call(document.querySelectorAll('#s-mapa .m3-st'), (b) => {
-        const q = b.getBoundingClientRect();
-        return !b.classList.contains('off') && q.left >= r.left - 1 && q.right <= r.right + 1 && q.top >= r.top - 1 && q.bottom <= r.bottom + 1;
-      });
-    });
-    assert.ok(inside, 'todas las estaciones caen dentro del lienzo');
     await page.waitForTimeout(1500); // termina la entrada (las vías se dibujan)
-    if (SHOTS) await page.locator('#s-mapa .metro-wrap').screenshot({ path: path.join(SHOTS, width + '-' + cs + '-mapa-3d.png') });
+    // Encuadre de inicio: la meta. Sus estaciones caen dentro del lienzo, arriba de la franja del panel.
+    const fr = await page.evaluate(m3Frame);
+    assert.deepEqual(fr.goalOut, [], 'estaciones de la meta fuera del lienzo');
+    assert.ok(fr.goal >= 5, 'estaciones de la meta a la vista: ' + fr.goal);
+    assert.deepEqual(fr.smallFont, [], 'etiquetas de menos de 12 px (sin contar las ocultas con .tiny)');
+    assert.deepEqual(fr.smallHit, [], 'botones de estación de menos de 44 px');
+    // Sin cartulina: las esquinas de la parte visible del escenario son del color del papel.
+    assert.deepEqual(await paperCorners(page), [], 'esquinas del escenario de otro color que --paper (' + cs + ')');
+    if (SHOTS) await page.locator('#s-mapa .map-stage').screenshot({ path: path.join(SHOTS, width + '-' + cs + '-mapa-3d.png') });
 
     setStep('mapa 3D: teclado y clic abren estaciones');
     await page.focus('#s-mapa .m3-labels [data-station=git]');
@@ -1762,31 +2003,74 @@ async function mapa3dScenarios(browser, setStep) {
     await page.click('#s-estacion .topnav button');
     await page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas');
 
-    setStep('mapa 3D: arrastrar gira y no abre la estación');
+    setStep('mapa 3D: arrastrar mueve el mapa y no abre la estación');
     // Con movimiento, volver al mapa anima la transición entre pantallas; mientras dura, el puntero no llega a la página.
     await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
-    const sq = await page.locator('#s-mapa .m3-labels [data-station=sql]').boundingBox();
-    await page.mouse.move(sq.x + sq.width / 2, sq.y + sq.height / 2);
+    await page.evaluate(() => MapStage.fitGoal());
+    await page.waitForTimeout(900);
+    const sq = await stationAt(page, 'sql');
+    await page.mouse.move(sq.x, sq.y);
     await page.mouse.down();
-    await page.mouse.move(sq.x + sq.width / 2 + 80, sq.y + sq.height / 2 + 10, { steps: 6 });
+    await page.mouse.move(sq.x + 80, sq.y, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
     assert.equal(await page.isVisible('#s-mapa'), true, 'el arrastre no abre la estación');
+    const sq2 = await stationAt(page, 'sql');
+    assert.ok(Math.abs(sq2.x - sq.x - 80) <= 15 && Math.abs(sq2.y - sq.y) <= 15,
+      'sql se corre unos 80 px con el arrastre: ' + (sq2.x - sq.x).toFixed(1) + ', ' + (sq2.y - sq.y).toFixed(1));
+
+    setStep('mapa 3D: la rueda acerca hacia el cursor');
+    const gap = async () => { const a = await stationAt(page, 'git'), b = await stationAt(page, 'sql'); return Math.hypot(a.x - b.x, a.y - b.y); };
+    const g0 = await gap();
+    await page.mouse.move(sq2.x, sq2.y);
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(400);
+    assert.ok(await gap() > g0 + 5, 'la rueda acerca: git y sql se separan');
+    const sq3 = await stationAt(page, 'sql');
+    assert.ok(Math.hypot(sq3.x - sq2.x, sq3.y - sq2.y) <= 6, 'el punto bajo el cursor se queda quieto');
+
+    setStep('mapa 3D: botón derecho y arrastre giran alrededor del centro');
+    const c0 = await page.evaluate(() => Metro3D.center());
+    const st0 = await page.evaluate(() => Metro3D.state());
+    const box3 = await page.locator('#s-mapa .metro-3d').boundingBox();
+    await page.mouse.move(box3.x + 30, box3.y + 30);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(box3.x + 110, box3.y + 30, { steps: 8 });
+    await page.mouse.up({ button: 'right' });
+    await page.waitForTimeout(400);
+    const c1 = await page.evaluate(() => Metro3D.center());
+    const st1 = await page.evaluate(() => Metro3D.state());
+    assert.ok(Math.abs(st1.az - st0.az) > 0.2, 'el giro cambia: ' + st0.az + ' → ' + st1.az);
+    assert.ok(Math.abs(c1.x - c0.x) < 0.5 && Math.abs(c1.y - c0.y) < 0.5, 'el centro se queda igual');
+    const sq4 = await stationAt(page, 'sql');
+    assert.ok(Math.hypot(sq4.x - sq3.x, sq4.y - sq3.y) > 10, 'sql cambia de lugar en pantalla con el giro');
+    assert.equal(await page.isVisible('#s-mapa'), true, 'girar no abre nada');
     await page.waitForSelector('#s-mapa .m3-reset:not([hidden])');
-    await page.click('#s-mapa .m3-reset');
+    // «Reencuadrar» con el teclado: el botón se oculta y el foco pasa a «Acercar» (no a <body>).
+    await page.focus('#s-mapa .m3-reset');
+    await page.keyboard.press('Enter');
     await page.waitForSelector('#s-mapa .m3-reset[hidden]', { state: 'attached' });
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Acercar', 'tras «Reencuadrar» en 3D el foco va a «Acercar»');
     await page.click('#s-mapa .m3-tool[aria-label=Acercar]');
     await page.waitForSelector('#s-mapa .m3-reset:not([hidden])');
 
     setStep('mapa 3D: el conmutador pasa a 2D y se recuerda');
     await page.click('#s-mapa .view-switch .vs-b[aria-label="Mapa plano"]');
+    // El cambio se asienta: 2D encuadrado, sin 3D y sin transición entre pantallas a medias.
+    await page.waitForFunction(() => MapStage.ready && !document.querySelector('#s-mapa .metro-3d') && !Metro3D.active()
+      && !document.documentElement.matches(':active-view-transition'), null, { polling: 100 });
     await page.waitForSelector('#s-mapa svg.metro:not([hidden])');
     assert.equal(await page.locator('#s-mapa .metro-3d').count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Mapa plano', 'el foco se queda en el conmutador');
     assert.equal(await page.evaluate(() => localStorage.getItem('mapa.vista')), '2d');
-    await page.reload();
-    await page.waitForSelector('#tabbar:not([hidden])');
+    // Se recuerda al volver a la pantalla (renderMapa desde cero lee la elección guardada). Sin recargar: con una recarga
+    // a los pocos ms de escribir, Chromium a veces pierde la escritura reciente de localStorage (visto en la prueba: tras
+    // la recarga solo quedaba mapa.v2), y la prueba fallaba al azar. Leer la elección guardada al arrancar ya lo prueban
+    // el escenario «si Three.js no llega», que la siembra antes de cargar la página.
+    await page.click('#tabbar [data-tab=hoy]');
+    await page.waitForSelector('#s-hoy:not([hidden])');
     await page.click('#tabbar [data-tab=mapa]');
+    await page.waitForFunction(() => MapStage.ready && !document.querySelector('#s-mapa').hidden, null, { polling: 100 });
     await page.waitForSelector('#s-mapa svg.metro:not([hidden])');
     assert.equal(await page.locator('#s-mapa .metro-3d').count(), 0, 'la vista 2D se recuerda');
     await page.click('#s-mapa .view-switch .vs-b[aria-label="Mapa en 3D"]');
@@ -1796,6 +2080,268 @@ async function mapa3dScenarios(browser, setStep) {
     assert.equal(await page.locator('.m3-canvas').count(), 0, 'el lienzo se libera al salir del mapa');
     assert.deepEqual(errors, [], 'sin errores de script con el 3D');
     await ctx.close();
+  }
+
+  setStep('mapa 3D: sin meta, el encuadre es todo el trazo (Foco 3)');
+  for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    const c3 = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
+    const g = await openHome(c3, { motion: true, local: JSON.stringify({ v: 2, goal: null, goalT: 0, items: {}, days: {} }) });
+    await g.page.evaluate(() => renderMapa());
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(1500);
+    const tag = vp.width + '×' + vp.height;
+    assert.equal(await g.page.locator('#s-mapa .m3-train-tag').count(), 0, 'sin meta no hay cartel del tren (' + tag + ')');
+    assert.equal(await g.page.locator('#s-mapa .m3-follow').count(), 0, 'sin meta no hay «Seguir al tren» (' + tag + ')');
+    assert.equal(await g.page.evaluate(() => Metro3D.trainState()), null, 'sin meta no hay tren (' + tag + ')');
+    if (vp.width < 600) {
+      // En el teléfono el trazo entero no cabe a escala natural (1 px por unidad): el inicio queda a esa escala,
+      // con 44 px y 12 px, y «todo el trazo» (fitAll) lo muestra entero.
+      const f0 = await g.page.evaluate(m3Frame);
+      assert.deepEqual(f0.smallFont, [], 'etiquetas de menos de 12 px sin meta (' + tag + ')');
+      assert.deepEqual(f0.smallHit, [], 'botones de menos de 44 px sin meta (' + tag + ')');
+      await g.page.evaluate(() => MapStage.fitAll());
+      await g.page.waitForTimeout(900);
+    }
+    const f = await g.page.evaluate(m3Frame);
+    assert.equal(f.all, 38, 'las 38 estaciones dentro del lienzo sin meta (' + tag + '): fuera ' + f.allOut.join(', '));
+    if (vp.width >= 600) {
+      assert.deepEqual(f.smallFont, [], 'etiquetas de menos de 12 px sin meta (' + tag + ')');
+      assert.deepEqual(f.smallHit, [], 'botones de menos de 44 px sin meta (' + tag + ')');
+    }
+    assert.deepEqual(g.errors, []);
+    await c3.close();
+  }
+
+  setStep('mapa 3D: al girar la pantalla (otro trazo), la estación más cercana al centro queda en el centro');
+  {
+    const { mapLayout } = require('../js/core.js');
+    const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c4, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    const v = mapLayout(LINEAS, ESTACIONES, 'v').byId.sql, h = mapLayout(LINEAS, ESTACIONES, 'h').byId.sql;
+    await g.page.evaluate((q) => Metro3D.centerOn(q.x + 6, q.y - 4, true), { x: v.x, y: v.y });
+    const k0 = (await g.page.evaluate(() => Metro3D.state())).zoom;
+    await g.page.setViewportSize({ width: 844, height: 390 });
+    await g.page.waitForFunction(() => MapStage.variant === 'h' && document.querySelector('#s-mapa .metro-3d:not([hidden]) canvas'));
+    await g.page.waitForTimeout(300);
+    const c = await g.page.evaluate(() => Metro3D.state());
+    assert.ok(Math.abs(c.x - h.x) < 0.5 && Math.abs(c.y - h.y) < 0.5, 'sql en el centro del trazo horizontal: ' + c.x + ',' + c.y + ' (sql ' + h.x + ',' + h.y + ')');
+    assert.ok(Math.abs(c.zoom - k0) < 1e-6 && c.moved, 'mismo zoom relativo tras cambiar de trazo');
+    assert.deepEqual(g.errors, []);
+    await c4.close();
+  }
+
+  setStep('mapa 3D: del 2D al 3D tras cambiar de trazo en 2D, el 3D se centra donde estaba el 2D');
+  {
+    const { mapLayout } = require('../js/core.js');
+    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(cx, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    // Se mueve el 3D (queda guardada su cámara, del trazo vertical) y se pasa a 2D.
+    const v = mapLayout(LINEAS, ESTACIONES, 'v').byId.sql;
+    await g.page.evaluate((q) => { Metro3D.centerOn(q.x, q.y, true); Metro3D.zoomBy(1.35); }, { x: v.x, y: v.y });
+    await g.page.waitForTimeout(300);
+    await g.page.click('#s-mapa .view-switch .vs-b[aria-label="Mapa plano"]');
+    await g.page.waitForFunction(() => MapStage.ready && !Metro3D.active());
+    // En 2D, el teléfono se acuesta: otro trazo (horizontal).
+    await g.page.setViewportSize({ width: 844, height: 390 });
+    await g.page.waitForFunction(() => MapStage.variant === 'h' && MapStage.ready);
+    await g.page.evaluate(() => mapView2d.zoomBy(1.35)); // el 2D se mueve en el trazo nuevo
+    const c2 = await g.page.evaluate(() => mapView2d.state());
+    await g.page.click('#s-mapa .view-switch .vs-b[aria-label="Mapa en 3D"]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(300);
+    const c3 = await g.page.evaluate(() => Metro3D.state());
+    assert.ok(Math.abs(c3.x - c2.x) < 1 && Math.abs(c3.y - c2.y) < 1,
+      'el 3D mira al centro del 2D: ' + c3.x.toFixed(1) + ',' + c3.y.toFixed(1) + ' (2D ' + c2.x.toFixed(1) + ',' + c2.y.toFixed(1) + ')');
+    assert.deepEqual(g.errors, []);
+    await cx.close();
+  }
+
+  setStep('mapa 3D: a 320 px, con meta y el mapa movido, la cabecera cabe');
+  {
+    const cn = await browser.newContext({ viewport: { width: 320, height: 780 }, deviceScaleFactor: 1 });
+    const g = await openHome(cn, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForSelector('#s-mapa .m3-follow:not([hidden])');
+    await g.page.click('#s-mapa .m3-tool[aria-label=Acercar]');
+    await g.page.waitForSelector('#s-mapa .m3-reset:not([hidden])');
+    const out = await g.page.evaluate(() => {
+      const els = [...document.querySelectorAll('#s-mapa .map-head .m3-tools > :not([hidden]), #s-mapa .map-head .view-switch')];
+      return { n: els.length, bad: els.filter((e) => { const r = e.getBoundingClientRect(); return r.right > window.innerWidth || r.left < 0; })
+        .map((e) => (e.getAttribute('aria-label') || e.className) + ' ' + e.getBoundingClientRect().left.toFixed(0) + '–' + e.getBoundingClientRect().right.toFixed(0)),
+        small: els.filter((e) => e.matches('.m3-tool') && (e.getBoundingClientRect().width < 24 || e.getBoundingClientRect().height < 24)).length };
+    });
+    assert.equal(out.n, 5, 'conmutador y cuatro botones (Seguir al tren, Reencuadrar, +, −)');
+    assert.deepEqual(out.bad, [], 'controles de la cabecera fuera de la pantalla a 320 px');
+    assert.equal(out.small, 0, 'botones de menos de 24 px');
+    assert.ok(await g.page.evaluate(noHScroll), 'sin scroll horizontal a 320 px');
+    // El título sigue en la página (para los lectores de pantalla y el foco), aunque no se vea.
+    assert.equal(await g.page.locator('#s-mapa .map-head h1').count(), 1);
+    assert.equal(await g.page.textContent('#s-mapa .map-head h1'), 'Mapa');
+    assert.deepEqual(g.errors, []);
+    await cn.close();
+  }
+
+  setStep('mapa 3D: cada visita libera la sombra del sol (las texturas no crecen)');
+  {
+    const cm = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(cm, { motion: true, local: JSON.stringify(progressState()) });
+    const tex = [];
+    for (let i = 0; i < 4; i++) {
+      await g.page.click('#tabbar [data-tab=mapa]');
+      await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+      await g.page.waitForTimeout(300);
+      tex.push(await g.page.evaluate(() => Metro3D.debugInfo().textures));
+      await g.page.click('#tabbar [data-tab=hoy]');
+      await g.page.waitForSelector('#s-hoy:not([hidden])');
+    }
+    assert.ok(tex[3] <= tex[1], 'texturas en la visita 2 y 4: ' + tex.join(', '));
+    assert.deepEqual(g.errors, []);
+    await cm.close();
+  }
+
+  setStep('mapa 3D: si Three.js llega cuando ya se salió del Mapa, no se monta en la pantalla oculta');
+  {
+    const cl = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(cl, { motion: true, local: JSON.stringify(progressState()) });
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    await g.page.route(THREE_URL, async (r) => { await gate; r.fulfill({ status: 200, contentType: 'application/javascript', body: threeSource() }); });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d', { state: 'attached' });
+    await g.page.click('#tabbar [data-tab=hoy]');
+    await g.page.waitForSelector('#s-hoy:not([hidden])');
+    release();
+    await g.page.waitForFunction(() => typeof THREE !== 'undefined');
+    await g.page.waitForTimeout(200);
+    assert.equal(await g.page.evaluate(() => Metro3D.active()), false, 'sin montaje 3D en la pantalla oculta');
+    assert.equal(await g.page.locator('.m3-canvas').count(), 0, 'sin lienzo en la pantalla oculta');
+    // Al volver, el 3D se monta como siempre.
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    assert.deepEqual(g.errors, []);
+    await cl.close();
+  }
+
+  setStep('mapa 3D: el tren de la meta lleva su cartel y «Seguir al tren» lo sigue hasta que el usuario mueve el mapa');
+  {
+    const c5 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c5, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    const tagEl = g.page.locator('#s-mapa .m3-train-tag');
+    assert.equal(await tagEl.count(), 1, 'un cartel del tren');
+    assert.equal(await tagEl.getAttribute('aria-hidden'), 'true');
+    assert.equal(await tagEl.textContent(), 'L1 · próxima: ' + ESTACIONES.datos.name);
+    assert.match(await tagEl.textContent(), /^L1 · próxima: /);
+    // El tren sale, frena y se detiene en la estación actual (datos).
+    await g.page.waitForFunction(() => { const t = Metro3D.trainState(); return t && t.stopped; }, null, { timeout: 8000 });
+    const ts = await g.page.evaluate(() => Metro3D.trainState());
+    assert.equal(ts.cars, 3, 'tres vagones');
+    const fol = g.page.locator('#s-mapa .m3-follow');
+    assert.equal(await fol.getAttribute('aria-pressed'), 'false');
+    assert.equal(await fol.getAttribute('aria-label'), 'Seguir al tren');
+    await fol.click();
+    assert.equal(await fol.getAttribute('aria-pressed'), 'true');
+    await g.page.waitForTimeout(1200);
+    // Cámara y tren leídos en el mismo momento (entre dos cuadros), así no importa si el tren sigue andando.
+    const { sf, lead } = await g.page.evaluate(() => ({ sf: Metro3D.state(), lead: Metro3D.trainState().lead }));
+    assert.ok(sf.zoom >= 2.2 - 1e-6, 'al seguir, zoom de 2.2 o más: ' + sf.zoom);
+    assert.ok(Math.hypot(sf.x - lead.x, sf.y - lead.y) < 1, 'la cámara mira al tren');
+    const bx = await g.page.locator('#s-mapa .metro-3d').boundingBox();
+    await g.page.mouse.move(bx.x + 30, bx.y + 60);
+    await g.page.mouse.down();
+    await g.page.mouse.move(bx.x + 90, bx.y + 90, { steps: 6 });
+    await g.page.mouse.up();
+    await g.page.waitForFunction(() => document.querySelector('#s-mapa .m3-follow').getAttribute('aria-pressed') === 'false');
+    // Los botones de la cabecera también lo sueltan.
+    await fol.click();
+    assert.equal(await fol.getAttribute('aria-pressed'), 'true');
+    await g.page.click('#s-mapa .m3-tool[aria-label=Alejar]');
+    assert.equal(await fol.getAttribute('aria-pressed'), 'false', '«Alejar» suelta el tren');
+    // Un toque en el mapa (sin arrastre, fuera de las estaciones) también lo suelta.
+    await fol.click();
+    assert.equal(await fol.getAttribute('aria-pressed'), 'true');
+    await g.page.waitForTimeout(300);
+    const free = await g.page.evaluate(() => {
+      const r = document.querySelector('#s-mapa .metro-3d').getBoundingClientRect();
+      for (let y = r.top + 20; y < r.bottom - 80; y += 17) {
+        for (let x = r.left + 20; x < r.right - 20; x += 17) {
+          const e = document.elementFromPoint(x, y);
+          if (e && e.closest('.metro-3d') && !e.closest('[data-station]')) return { x, y };
+        }
+      }
+      return null;
+    });
+    assert.ok(free, 'hay un punto del lienzo sin estación');
+    await g.page.mouse.click(free.x, free.y);
+    assert.equal(await fol.getAttribute('aria-pressed'), 'false', 'tocar el mapa suelta el tren');
+    assert.equal(await g.page.isVisible('#s-mapa'), true, 'el toque no abre nada');
+    assert.deepEqual(g.errors, []);
+    await c5.close();
+  }
+
+  setStep('mapa 3D: con movimiento reducido y 3D elegido, el tren espera quieto en la estación actual con su cartel');
+  for (const cs of ['light', 'dark']) {
+    const c6 = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: cs, deviceScaleFactor: 2 });
+    const g = await openHome(c6, { local: JSON.stringify(progressState()) });
+    await g.page.evaluate(() => localStorage.setItem('mapa.vista', '3d'));
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(300);
+    const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
+    assert.ok(tb && await g.page.isVisible('#s-mapa .m3-train-tag'), 'el cartel se ve con movimiento reducido');
+    const at = await stationAt(g.page, 'datos');
+    const d = rectDist(tb, at);
+    assert.ok(d <= 40, 'el cartel queda a 40 px o menos de la estación actual (borde más cercano): ' + d.toFixed(1));
+    const lab = await g.page.locator('#s-mapa .m3-st.cur .m3-t').boundingBox();
+    assert.ok(!rectsHit(tb, lab), 'el cartel no tapa el nombre de la estación actual: ' + JSON.stringify(tb) + ' / ' + JSON.stringify(lab));
+    const ts = await g.page.evaluate(() => Metro3D.trainState());
+    assert.ok(ts.stopped, 'quieto en la parada');
+    if (SHOTS) await g.page.locator('#s-mapa .map-stage').screenshot({ path: path.join(SHOTS, 'tren-390-' + cs + '-quieto.png') });
+    assert.deepEqual(g.errors, []);
+    await c6.close();
+  }
+
+  setStep('mapa 3D: con toda la meta vista, el cartel dice «línea completa» y el tren para en la última (Foco 4)');
+  {
+    const c7 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c7, { local: JSON.stringify(allDoneState()) });
+    await g.page.evaluate(() => localStorage.setItem('mapa.vista', '3d'));
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(300);
+    assert.equal(await g.page.textContent('#s-mapa .m3-train-tag'), 'L1 · línea completa');
+    const last = LINEAS.find((l) => l.id === 'edar-dev-jr').stations.slice(-1)[0];
+    const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
+    const at = await stationAt(g.page, last);
+    assert.ok(rectDist(tb, at) <= 40, 'el tren para en la última estación: ' + rectDist(tb, at).toFixed(1));
+    assert.deepEqual(g.errors, []);
+    await c7.close();
+  }
+
+  setStep('mapa 3D: «todo el trazo» en el teléfono no oculta los nombres de la ruta meta');
+  {
+    const c8 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c8, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(1500);
+    await g.page.evaluate(() => MapStage.fitAll());
+    await g.page.waitForTimeout(1200);
+    const r = await g.page.evaluate(() => ({
+      tinyGoal: [...document.querySelectorAll('#s-mapa .m3-st.on-goal.tiny')].map((b) => b.getAttribute('data-station')),
+      goal: document.querySelectorAll('#s-mapa .m3-st.on-goal').length,
+      tiny: document.querySelectorAll('#s-mapa .m3-st.tiny').length }));
+    assert.equal(r.goal, 5);
+    assert.ok(r.tiny > 0, 'a esta escala sí se ocultan nombres de otras líneas (si no, la prueba no prueba nada)');
+    assert.deepEqual(r.tinyGoal, [], 'nombres de la meta ocultos con .tiny');
+    assert.deepEqual(g.errors, []);
+    await c8.close();
   }
 
   setStep('mapa 3D: con «reducir movimiento» y sin preferencia, empieza en 2D');
@@ -1975,6 +2521,7 @@ async function entradaScenarios(browser, setStep) {
   await t.page.waitForSelector('#s-hoy:not([hidden])');
   await t.page.click('#tabbar [data-tab=mapa]');
   await t.page.waitForSelector('#s-mapa:not([hidden])');
+  await openSheet(t.page);
   await t.page.click('#s-mapa .line-list [data-line=edar-dev-jr]');
   await t.page.waitForSelector('#s-linea:not([hidden])');
   await t.page.click('#s-linea .st-rows [data-station=git]');
@@ -2034,10 +2581,12 @@ async function main() {
     if (process.env.E2E_ONLY === 'cdn') { await cdnScenarios(browser, (t) => { step = t; }); console.log('e2e (solo cdn): OK'); return; }
     if (process.env.E2E_ONLY === 'shared') { await sharedStateScenarios(browser, (t) => { step = t; }); console.log('e2e (solo shared): OK'); return; }
     if (process.env.E2E_ONLY === 'entrada') { await entradaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo entrada): OK'); return; }
+    if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
       for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
+      for (const vp of MAPA_VIEWPORTS) for (const cs of ['light', 'dark']) { step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs; await mapaVisual(browser, vp, cs); }
       console.log('e2e (solo visual): OK'); return;
     }
     step = 'primera visita sin cuenta: entrada y elegir meta';
@@ -2536,6 +3085,12 @@ async function main() {
       for (const cs of ['light', 'dark']) {
         step = 'revisión visual ' + vp.width + ' px, tema ' + cs;
         await visualPass(browser, vp, cs);
+      }
+    }
+    for (const vp of MAPA_VIEWPORTS) {
+      for (const cs of ['light', 'dark']) {
+        step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs;
+        await mapaVisual(browser, vp, cs);
       }
     }
     await cdnScenarios(browser, (t) => { step = t; });

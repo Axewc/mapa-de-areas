@@ -167,26 +167,127 @@ function viewSwitch(is3d) {
     mk('3d', '3D', 'Mapa en 3D'), mk('2d', '2D', 'Mapa plano'));
 }
 
-// Monta el 3D encima del SVG. El SVG se ve mientras llega Three.js y se queda si no llega o falla WebGL.
-function mount3d(wrap, svg, lay) {
+// ---------- Mapa 2D navegable ----------
+// Alto del panel «Líneas y leyenda» recogido: el encuadre deja libre esa franja al pie del escenario.
+var SHEET_H = 56;
+
+// Mover y acercar el SVG cambiando su viewBox. La escala s son px de pantalla por unidad del mapa; el viewBox tiene
+// siempre la proporción del escenario. Topes: de 0.8× a 4× la escala que muestra todo el trazo, y el centro de la vista
+// no sale de la caja del trazo. Sin giro. El encuadre de inicio (la meta o, sin meta, todo el trazo) no baja de 1 px por
+// unidad; «todo el trazo» (fitAll) y el zoom del usuario sí pueden.
+// opts: { goal (id de la línea meta), start(view) (encuadre al conocer el tamaño; sin él, la meta), change(moved), gestures (false: sin gestos) }.
+var MapView2D = (function () {
+  var MIN = 0.8, MAX = 4;
+  function r2(v) { return Math.round(v * 100) / 100; }
+
+  function bind(svg, lay, stage, opts) {
+    var o = opts || {};
+    var W = 0, H = 0, s = 1, cx = lay.width / 2, cy = lay.height / 2;
+    var framed = false, moved = false, unbind = null;
+    var all = { x0: -8, y0: -8, x1: lay.width + 8, y1: lay.height + 8 };
+    var home = (o.goal && lineBox(lay, o.goal, 40)) || all;
+
+    function fitScale(b) { return Math.min(W / (b.x1 - b.x0), Math.max(1, H - SHEET_H) / (b.y1 - b.y0)); }
+    function base() { return fitScale(all); }
+    function clampS() { var b = base(); s = Math.max(b * MIN, Math.min(b * MAX, s)); }
+    function clampC() { cx = Math.max(0, Math.min(lay.width, cx)); cy = Math.max(0, Math.min(lay.height, cy)); }
+    function apply() {
+      if (!W || !H) return;
+      var w = W / s, h = H / s;
+      svg.setAttribute('viewBox', r2(cx - w / 2) + ' ' + r2(cy - h / 2) + ' ' + r2(w) + ' ' + r2(h));
+      if (o.change) o.change(moved);
+    }
+    // Pone (x, y) del mapa en el centro de la parte visible (arriba de la franja del panel).
+    function center(x, y) { cx = x; cy = y + SHEET_H / 2 / s; clampC(); }
+    // natural: al menos 1 px por unidad del mapa (encuadre de inicio y «Reencuadrar»): así cada estación tiene su área
+    // táctil de 44 px (radio 22) y las etiquetas, 12 px. Si la caja no cabe a esa escala, queda centrada.
+    function fit(b, natural) {
+      if (!W || !H) return;
+      s = fitScale(b);
+      if (natural) s = Math.max(s, 1);
+      clampS();
+      center((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+      moved = false;
+      apply();
+    }
+    function pan(dx, dy) { cx -= dx / s; cy -= dy / s; clampC(); moved = true; apply(); }
+    function zoom(f, x, y) {
+      var mx = cx + (x - W / 2) / s, my = cy + (y - H / 2) / s;
+      s *= f; clampS();
+      cx = mx - (x - W / 2) / s; cy = my - (y - H / 2) / s;
+      clampC(); moved = true; apply();
+    }
+
+    var api = {
+      ready: function () { return framed; },
+      fitGoal: function () { fit(home, true); },
+      fitAll: function () { fit(all); },
+      zoomBy: function (f) { zoom(f, W / 2, (H - SHEET_H) / 2); },
+      // Estado para redibujar: centro visible en unidades del mapa y escala relativa a «todo el trazo».
+      state: function () { return { x: cx, y: cy - SHEET_H / 2 / s, k: s / base(), moved: moved }; },
+      restore: function (x, y, k) { s = k * base(); clampS(); center(x, y); moved = true; apply(); },
+      // Si (x, y) cae fuera de la parte visible (con margen), la vista se centra ahí. Para Tab entre estaciones.
+      ensureVisible: function (x, y) {
+        if (!W || !H) return;
+        var px = (x - cx) * s + W / 2, py = (y - cy) * s + H / 2, m = 28;
+        if (px < m || px > W - m || py < m || py > H - SHEET_H - m) { center(x, y); moved = true; apply(); }
+      },
+      // Lee el tamaño del escenario. La primera vez con tamaño, encuadra; después conserva centro y escala.
+      size: function () {
+        var w = stage.clientWidth, h = stage.clientHeight;
+        if (!w || !h || (w === W && h === H)) return;
+        W = w; H = h;
+        if (!framed) {
+          framed = true;
+          if (o.start) o.start(api); else fit(home, true);
+        } else { clampS(); clampC(); apply(); }
+      },
+      gestures: function () {
+        if (unbind) return;
+        unbind = MapGestures.bind(stage, { pan: pan, zoom: zoom, reset: function () { fit(home, true); } });
+        stage.setAttribute('role', 'group'); // la etiqueta de los gestos va en un grupo, no en un div sin papel
+      },
+      destroy: function () { if (unbind) unbind(); unbind = null; }
+    };
+    if (o.gestures !== false) api.gestures();
+    return api;
+  }
+
+  return { bind: bind };
+})();
+
+// Para las pruebas y los controles: variante del trazo en uso y encuadres de la meta y de todo el trazo.
+var MapStage = { variant: 'v', ready: false, fitGoal: function () {}, fitAll: function () {} };
+var mapView2d = null;      // vista 2D de la pantalla Mapa dibujada
+var mapRO = null;          // ResizeObserver del escenario
+var mapSheetOpen = false;  // el panel se conserva abierto al redibujar (keep)
+
+// Estación del trazo más cercana a (x, y).
+function nearestStation(lay, x, y) {
+  var best = null, bd = Infinity;
+  lay.nodes.forEach(function (n) {
+    var d = (n.x - x) * (n.x - x) + (n.y - y) * (n.y - y);
+    if (d < bd) { bd = d; best = n; }
+  });
+  return best;
+}
+
+// Monta el 3D encima del SVG, dentro del escenario. El SVG se ve mientras llega Three.js y se queda si no llega o falla
+// WebGL; entonces el 2D toma los gestos y los botones. La cámara encuadra la meta (o todo el trazo) y deja libre la franja
+// del panel. prev (redibujo): con el mismo trazo, Metro3D conserva la cámara; con otro, la estación más cercana al centro
+// anterior queda en el centro, con el mismo zoom y giro.
+function mount3d(stage, svg, lay, tools, reset, view, prev, followBtn) {
   var host = el('div', { class: 'metro-3d', hidden: '' });
-  // Alto del lienzo: el del mapa, un poco más bajo por la inclinación de la cámara.
-  host.style.aspectRatio = (lay.width + 24) + ' / ' + Math.round((lay.height + 8) * 0.99);
-  var tools = el('div', { class: 'm3-tools', hidden: '' });
-  var zin = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Acercar', text: '+' });
-  var zout = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Alejar', text: '−' });
-  var reset = el('button', { type: 'button', class: 'm3-tool m3-reset', hidden: '', text: 'Reencuadrar' });
-  zin.addEventListener('click', function () { Metro3D.zoomBy(1.35); });
-  zout.addEventListener('click', function () { Metro3D.zoomBy(1 / 1.35); });
-  reset.addEventListener('click', function () { Metro3D.resetView(); });
-  tools.append(reset, zin, zout);
-  wrap.append(host, tools);
-  wrap.classList.add('is-3d');
+  stage.append(host);
+  stage.classList.add('is-3d');
+  tools.hidden = true;
 
   var goal = lineById(state.goal);
   var cur = goal ? currentStation(state, goal, ESTACIONES) : null;
   var model = {
     width: lay.width, height: lay.height, paths: lay.paths, badges: lay.badges, goal: goal ? goal.id : null,
+    variant: lay.variant, focus: (goal && lineBox(lay, goal.id, 40)) || null, bottom: SHEET_H, keep: !!prev,
+    goalStations: goal ? goal.stations.slice() : [], train: goal ? trainStop(goal, cur, ESTACIONES) : null,
     lines: LINEAS.map(function (l) { return { id: l.id, n: l.n, color: l.color, goal: l.id === state.goal }; }),
     nodes: lay.nodes.map(function (n) {
       var info = mapNodeInfo(n, goal, cur);
@@ -194,55 +295,94 @@ function mount3d(wrap, svg, lay) {
         label: info.label, done: info.visited, cur: info.isCur, onGoal: info.onGoal };
     })
   };
+  var sync = true; // Three.js ya estaba: go() corre dentro de renderMapa, antes de show('mapa')
   var go = function () {
     if (!host.isConnected) return; // la pantalla ya se redibujó o cambió
+    // Three.js llegó tarde y el usuario ya dejó el Mapa: no se monta en la pantalla oculta (al volver, renderMapa monta).
+    if (!sync && stage.closest('[hidden]') && currentScreen !== 'mapa') return;
     host.hidden = false;
     var ok = false;
     try {
       ok = Metro3D.mount(host, model, {
         open: function (id) { openEstacion(id, { screen: 'mapa' }); },
+        onFollowChange: function (on) { if (followBtn) followBtn.setAttribute('aria-pressed', String(!!on)); },
         firstFrame: function () {
           // Si el foco estaba en una estación del SVG, pasa a la misma estación en 3D.
           var had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.getAttribute('data-station') : null;
           svg.setAttribute('hidden', '');
           tools.hidden = false;
+          reset.hidden = true;
+          if (followBtn) followBtn.hidden = false;
           if (had) { var b = host.querySelector('[data-station="' + had + '"]'); if (b) b.focus({ preventScroll: true }); }
         }
       });
     } catch (e) { ok = false; }
-    if (ok) Metro3D.setResetButton(reset);
-    else fail();
+    if (!ok) { fail(); return; }
+    Metro3D.setResetButton(reset);
+    if (prev && prev.c3 && prev.c3.moved && prev.variant !== model.variant) {
+      var n = nearestStation(prev.oldLay, prev.c3.x, prev.c3.y);
+      var to = n && lay.byId[n.id];
+      if (to) Metro3D.centerOn(to.x, to.y, true);
+    } else if (prev && !prev.c3 && prev.view && (prev.view.moved || Metro3D.state().moved)) {
+      // Del 2D al 3D: la cámara guardada del 3D puede ser de otro trazo (se giró el teléfono en 2D); el 3D se centra
+      // donde miraba el 2D (mismas unidades del trazo; si el trazo cambió, en la estación más cercana).
+      var p = prev.view;
+      if (prev.variant !== model.variant) { var q = nearestStation(prev.oldLay, p.x, p.y); p = q && lay.byId[q.id]; }
+      if (p) Metro3D.centerOn(p.x, p.y, true);
+    }
   };
   var fail = function () {
     Metro3D.destroy();
+    if (followBtn) followBtn.hidden = true;
     if (host.parentNode) host.parentNode.removeChild(host);
-    if (tools.parentNode) tools.parentNode.removeChild(tools);
-    wrap.classList.remove('is-3d');
+    stage.classList.remove('is-3d');
     svg.removeAttribute('hidden');
+    tools.hidden = false;
+    view.gestures();
+    view.fitGoal();
   };
   Metro3D.load(go, fail);
+  sync = false;
 }
 
-function renderMapa(keep) {
-  var root = screens.mapa;
-  root.textContent = '';
-  root.append(hubHead(el('p', { class: 'brand', text: LINEAS.length + ' líneas · ' + Object.keys(ESTACIONES).length + ' estaciones' })));
-  root.append(el('div', { class: 'hub-title' },
-    el('h1', { text: 'Mapa' }),
-    el('p', { class: 'lede', text: 'Cada vacante es una línea. Las habilidades son estaciones; donde se cruzan dos líneas, lo que aprendes cuenta para las dos.' })));
-  root.append(el('p', { class: 'small map-key' },
+// Botones de la cabecera: acercar, alejar y reencuadrar. Actúan sobre el 3D si está a la vista; si no, sobre el SVG.
+// Con meta, también «Seguir al tren» (solo en 3D: se muestra al pintar el primer cuadro).
+function mapTools(stage, hasGoal) {
+  var on3d = function () { return stage.classList.contains('is-3d'); };
+  var zin = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Acercar', text: '+' });
+  var zout = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Alejar', text: '−' });
+  var ico = el('span', { class: 'm3-ico', 'aria-hidden': 'true' }); // esquinas de encuadre, dibujadas en css/app.css
+  var reset = el('button', { type: 'button', class: 'm3-tool m3-reset', hidden: '', 'aria-label': 'Reencuadrar' },
+    ico, el('span', { class: 'm3-txt', text: 'Reencuadrar' }));
+  zin.addEventListener('click', function () { if (on3d()) Metro3D.zoomBy(1.35); else if (mapView2d) mapView2d.zoomBy(1.35); });
+  zout.addEventListener('click', function () { if (on3d()) Metro3D.zoomBy(1 / 1.35); else if (mapView2d) mapView2d.zoomBy(1 / 1.35); });
+  // El botón se oculta al reencuadrar (en 2D y en 3D): el foco pasa a «Acercar».
+  reset.addEventListener('click', function () {
+    if (on3d()) Metro3D.resetView();
+    else if (mapView2d) mapView2d.fitGoal();
+    zin.focus({ preventScroll: true });
+  });
+  var follow = null;
+  if (hasGoal) {
+    follow = el('button', { type: 'button', class: 'm3-tool m3-follow', hidden: '', 'aria-pressed': 'false', 'aria-label': 'Seguir al tren' },
+      el('span', { class: 'm3-ico m3-ico-train', 'aria-hidden': 'true' }), el('span', { class: 'm3-txt', text: 'Seguir al tren' }));
+    follow.addEventListener('click', function () {
+      var on = follow.getAttribute('aria-pressed') !== 'true';
+      on = Metro3D.follow(on);
+      follow.setAttribute('aria-pressed', String(!!on));
+    });
+  }
+  var box = el('div', { class: 'm3-tools' }, follow, reset, zin, zout);
+  return { box: box, reset: reset, follow: follow };
+}
+
+// Panel inferior «Líneas y leyenda»: un botón con aria-expanded y, después, la leyenda y la lista de líneas.
+function mapSheet() {
+  var key = el('p', { class: 'small map-key' },
     el('span', { class: 'k-dot done', 'aria-hidden': 'true' }), 'vista  ',
     el('span', { class: 'k-dot', 'aria-hidden': 'true' }), 'por visitar  ',
     el('span', { class: 'k-pill', 'aria-hidden': 'true' }), 'compartida  ',
-    el('span', { class: 'k-cur', 'aria-hidden': 'true' }), 'vas aquí'));
-  var lay = mapLayout(LINEAS, ESTACIONES);
-  var svg = mapSvg(lay);
-  var wrap = el('div', { class: 'metro-wrap' }, svg);
-  var use3d = Metro3D.supported() && mapView() === '3d';
-  if (Metro3D.supported()) root.append(viewSwitch(use3d));
-  root.append(wrap);
-  if (use3d) mount3d(wrap, svg, lay);
-  else Metro3D.destroy();
+    el('span', { class: 'k-cur', 'aria-hidden': 'true' }), 'vas aquí');
   var list = el('ul', { class: 'line-list' });
   LINEAS.forEach(function (l) {
     var row = lineRow(l);
@@ -252,12 +392,116 @@ function renderMapa(keep) {
     row.addEventListener('focus', on); row.addEventListener('blur', off);
     list.append(el('li', null, row));
   });
-  root.append(el('section', { class: 'lines-sec', 'aria-labelledby': 'lines-h' },
-    el('h2', { id: 'lines-h', text: 'Las líneas' }),
-    el('p', { class: 'small', text: 'El mismo mapa en lista. Toca una línea para ver la vacante y sus estaciones.' }),
-    list));
+  var body = el('div', { class: 'sheet-body', id: 'map-sheet-body' },
+    el('p', { class: 'small', text: 'Cada vacante es una línea. Las habilidades son estaciones; donde se cruzan dos líneas, lo que aprendes cuenta para las dos.' }),
+    key,
+    el('section', { class: 'lines-sec', 'aria-labelledby': 'lines-h' },
+      el('h2', { id: 'lines-h', text: 'Las líneas' }),
+      el('p', { class: 'small', text: LINEAS.length + ' líneas · ' + Object.keys(ESTACIONES).length + ' estaciones. Toca una línea para ver la vacante y sus estaciones.' }),
+      list));
+  var toggle = el('button', { type: 'button', class: 'sheet-toggle', 'aria-expanded': 'false', 'aria-controls': 'map-sheet-body' },
+    el('span', { class: 'sheet-grip', 'aria-hidden': 'true' }), 'Líneas y leyenda');
+  var sheet = el('div', { class: 'map-sheet' }, toggle, body);
+  var set = function (open) {
+    mapSheetOpen = open;
+    toggle.setAttribute('aria-expanded', String(open));
+    sheet.classList.toggle('open', open);
+    body.hidden = !open;
+  };
+  set(mapSheetOpen);
+  toggle.addEventListener('click', function () { set(!mapSheetOpen); });
+  sheet.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && mapSheetOpen) { e.preventDefault(); set(false); toggle.focus({ preventScroll: true }); }
+  });
+  return sheet;
+}
+
+// Tamaño del escenario: el del que ya está dibujado o, si no hay (o está oculto), el de la ventana menos cabecera y barra.
+function mapStageSize(root) {
+  var old = root.querySelector('.map-stage');
+  if (old && old.clientWidth && old.clientHeight) return [old.clientWidth, old.clientHeight];
+  return [document.documentElement.clientWidth || window.innerWidth, window.innerHeight - 126];
+}
+
+// keep: redibujo de la misma pantalla (sincronización, conmutador 2D/3D o cambio de trazo al girar). Conserva la estación
+// enfocada, el panel y la vista (2D o 3D, si se movió): con el mismo trazo, el mismo centro y zoom; con otro trazo, la estación más
+// cercana al centro anterior queda en el centro, con el mismo zoom relativo.
+function renderMapa(keep) {
+  var root = screens.mapa;
+  var prev = null;
+  if (keep && mapView2d) {
+    var a = document.activeElement;
+    prev = { variant: MapStage.variant, view: mapView2d.state(), c3: Metro3D.active() ? Metro3D.state() : null,
+      station: a && root.contains(a) && a.getAttribute ? a.getAttribute('data-station') : null };
+  }
+  if (!keep) mapSheetOpen = false;
+  if (mapRO) { mapRO.disconnect(); mapRO = null; }
+  if (mapView2d) { mapView2d.destroy(); mapView2d = null; }
+  var sz = mapStageSize(root);
+  var variant = mapVariantFor(sz[0], sz[1]);
+  var oldLay = prev ? mapLayout(LINEAS, ESTACIONES, prev.variant) : null;
+  root.textContent = '';
+
+  var lay = mapLayout(LINEAS, ESTACIONES, variant);
+  var svg = mapSvg(lay);
+  var stage = el('div', { class: 'map-stage' }, svg);
+  var tools = mapTools(stage, !!lineById(state.goal));
+  var use3d = Metro3D.supported() && mapView() === '3d';
+  var head = el('div', { class: 'map-head' }, el('h1', { text: 'Mapa' }));
+  if (Metro3D.supported()) head.append(viewSwitch(use3d));
+  head.append(tools.box);
+  root.append(head, stage, mapSheet());
+
+  var view = MapView2D.bind(svg, lay, stage, {
+    goal: lineById(state.goal) ? state.goal : null,
+    gestures: !use3d,
+    change: function (moved) { if (!stage.classList.contains('is-3d')) tools.reset.hidden = !moved; },
+    start: function (v) {
+      if (prev && prev.view.moved) {
+        if (prev.variant === variant) v.restore(prev.view.x, prev.view.y, prev.view.k);
+        else {
+          var n = nearestStation(oldLay, prev.view.x, prev.view.y);
+          var m = n && lay.byId[n.id];
+          if (m) v.restore(m.x, m.y, prev.view.k); else v.fitGoal();
+        }
+      } else v.fitGoal();
+      if (prev && prev.station && lay.byId[prev.station]) v.ensureVisible(lay.byId[prev.station].x, lay.byId[prev.station].y);
+    }
+  });
+  mapView2d = view;
+  // Tab entre estaciones: la enfocada se trae a la vista.
+  svg.addEventListener('focusin', function (e) {
+    var g = e.target.closest ? e.target.closest('[data-station]') : null;
+    var n = g && lay.byId[g.getAttribute('data-station')];
+    if (n) view.ensureVisible(n.x, n.y);
+  });
+  var on3d = function () { return stage.classList.contains('is-3d'); };
+  MapStage.variant = variant;
+  MapStage.ready = false;
+  MapStage.fitGoal = function () { if (on3d()) Metro3D.resetView(); else view.fitGoal(); };
+  MapStage.fitAll = function () { if (on3d()) Metro3D.fitAll(); else view.fitAll(); };
+
+  // El trazo se elige por la forma del escenario; si cambia (girar el teléfono, cambiar la ventana), se redibuja.
+  if (typeof ResizeObserver !== 'undefined') {
+    mapRO = new ResizeObserver(function () {
+      if (!stage.isConnected || !stage.clientWidth || !stage.clientHeight) return; // pantalla oculta
+      if (mapVariantFor(stage.clientWidth, stage.clientHeight) !== variant) { renderMapa(true); return; }
+      view.size();
+      MapStage.ready = view.ready();
+    });
+    mapRO.observe(stage);
+  }
+
+  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, view: prev.view, oldLay: oldLay }, tools.follow);
+  else Metro3D.destroy();
   lineaShown = null; estShown = null;
+  // La estación enfocada antes del redibujo conserva el foco (antes de show(), que si no lo mandaría al título).
+  if (prev && prev.station) {
+    var again = root.querySelector('[data-station="' + prev.station + '"]');
+    if (again) again.focus({ preventScroll: true });
+  }
   show('mapa', keep);
+  if (!mapRO) { view.size(); MapStage.ready = view.ready(); }
 }
 
 // ---------- Línea ----------
