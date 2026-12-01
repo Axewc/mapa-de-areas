@@ -463,14 +463,21 @@ async function mapaScenarios(browser, setStep) {
   assert.ok(home[2] < 360, 'encuadre de la meta, no todo el trazo: ' + home);
   const stageBox = await page.locator('#s-mapa .map-stage').boundingBox();
   const mid = { x: stageBox.x + stageBox.width / 2, y: stageBox.y + stageBox.height / 2 };
-  await page.mouse.move(mid.x, mid.y);
+  // El arrastre empieza sobre una estación (SQL, a la vista en el encuadre de la meta): mueve el mapa y no la abre.
+  const sqlBox = await page.locator('#s-mapa [data-station=sql] circle.hit').boundingBox();
+  const sq = { x: sqlBox.x + sqlBox.width / 2, y: sqlBox.y + sqlBox.height / 2 };
+  assert.ok(sq.x > stageBox.x && sq.x < stageBox.x + stageBox.width && sq.y > stageBox.y && sq.y < stageBox.y + stageBox.height - 56, 'SQL a la vista: ' + JSON.stringify(sq));
+  assert.equal(await page.evaluate((p) => !!document.elementFromPoint(p.x, p.y).closest('[data-station=sql]'), sq), true, 'el arrastre empieza sobre SQL');
+  await page.mouse.move(sq.x, sq.y);
   await page.mouse.down();
-  await page.mouse.move(mid.x + 80, mid.y, { steps: 8 });
+  await page.mouse.move(sq.x + 80, sq.y, { steps: 8 });
   await page.mouse.up();
+  await page.waitForTimeout(200);
   const dragged = await mapViewBox(page);
   assert.ok(dragged[0] < home[0] - 1, 'arrastrar a la derecha mueve el mapa: ' + home + ' → ' + dragged);
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'la página no se desplaza');
-  assert.equal(await page.isVisible('#s-mapa'), true, 'el arrastre no abre una estación');
+  assert.equal(await page.isVisible('#s-mapa'), true, 'el arrastre desde SQL no abre la estación');
+  assert.equal(await page.isVisible('#s-estacion'), false, 'el arrastre desde SQL no abre la estación');
   await page.mouse.move(mid.x, mid.y);
   await page.mouse.wheel(0, -300);
   await page.waitForFunction((w) => +document.querySelector('#s-mapa svg.metro').getAttribute('viewBox').split(' ')[2] < w, dragged[2], { timeout: 3000 });
@@ -563,6 +570,34 @@ async function mapaScenarios(browser, setStep) {
   assert.ok(await page.evaluate(noHScroll), 'sin scroll horizontal en el mapa');
   assert.deepEqual(await mapLabelProblems(page), [], 'etiquetas del mapa');
   await page.evaluate(() => MapStage.fitGoal());
+
+  setStep('mapa: encuadre de inicio con áreas táctiles de 44 px y letra de 12 px (360×780, con y sin meta)');
+  for (const goal of [null, 'edar-dev-jr']) {
+    const c2 = await browser.newContext({ viewport: { width: 360, height: 780 } });
+    const g = await openHome(c2, { clock: '2026-11-11T12:00:00', local: JSON.stringify({ v: 2, goal, goalT: 1, items: {}, days: {} }) });
+    await g.page.evaluate(() => renderMapa());
+    await g.page.waitForFunction(() => window.MapStage && MapStage.ready && !document.getElementById('s-mapa').hidden);
+    const m = await g.page.evaluate(() => {
+      const svg = document.querySelector('#s-mapa svg.metro');
+      const st = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+      const small = [];
+      let seen = 0;
+      svg.querySelectorAll('[data-station] circle.hit').forEach((c) => {
+        const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        if (x < st.left || x > st.right || y < st.top || y > st.bottom - 56) return;
+        seen++;
+        if (r.width < 43.5 || r.height < 43.5) small.push(c.parentNode.getAttribute('data-station') + ' ' + r.width.toFixed(1));
+      });
+      const font = svg.getScreenCTM().a * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize);
+      return { seen, small, font };
+    });
+    const tag = goal ? 'con meta ' + goal : 'sin meta';
+    assert.ok(m.seen > 0, 'estaciones a la vista (' + tag + ')');
+    assert.deepEqual(m.small, [], 'áreas táctiles menores de 44 px (' + tag + ')');
+    assert.ok(m.font >= 12, 'letra de etiqueta de ' + m.font + ' px (' + tag + ')');
+    assert.deepEqual(g.errors, []);
+    await c2.close();
+  }
 
   setStep('estaciones con teclado');
   // Teclado: las estaciones se alcanzan con Tab y se abren con Enter o Espacio.

@@ -173,7 +173,8 @@ var SHEET_H = 56;
 
 // Mover y acercar el SVG cambiando su viewBox. La escala s son px de pantalla por unidad del mapa; el viewBox tiene
 // siempre la proporción del escenario. Topes: de 0.8× a 4× la escala que muestra todo el trazo, y el centro de la vista
-// no sale de la caja del trazo. Sin giro.
+// no sale de la caja del trazo. Sin giro. El encuadre de inicio (la meta o, sin meta, todo el trazo) no baja de 1 px por
+// unidad; «todo el trazo» (fitAll) y el zoom del usuario sí pueden.
 // opts: { goal (id de la línea meta), start(view) (encuadre al conocer el tamaño; sin él, la meta), change(moved), gestures (false: sin gestos) }.
 var MapView2D = (function () {
   var MIN = 0.8, MAX = 4;
@@ -198,9 +199,13 @@ var MapView2D = (function () {
     }
     // Pone (x, y) del mapa en el centro de la parte visible (arriba de la franja del panel).
     function center(x, y) { cx = x; cy = y + SHEET_H / 2 / s; clampC(); }
-    function fit(b) {
+    // natural: al menos 1 px por unidad del mapa (encuadre de inicio y «Reencuadrar»): así cada estación tiene su área
+    // táctil de 44 px (radio 22) y las etiquetas, 12 px. Si la caja no cabe a esa escala, queda centrada.
+    function fit(b, natural) {
       if (!W || !H) return;
-      s = fitScale(b); clampS();
+      s = fitScale(b);
+      if (natural) s = Math.max(s, 1);
+      clampS();
       center((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
       moved = false;
       apply();
@@ -215,7 +220,7 @@ var MapView2D = (function () {
 
     var api = {
       ready: function () { return framed; },
-      fitGoal: function () { fit(home); },
+      fitGoal: function () { fit(home, true); },
       fitAll: function () { fit(all); },
       zoomBy: function (f) { zoom(f, W / 2, (H - SHEET_H) / 2); },
       // Estado para redibujar: centro visible en unidades del mapa y escala relativa a «todo el trazo».
@@ -234,12 +239,12 @@ var MapView2D = (function () {
         W = w; H = h;
         if (!framed) {
           framed = true;
-          if (o.start) o.start(api); else fit(home);
+          if (o.start) o.start(api); else fit(home, true);
         } else { clampS(); clampC(); apply(); }
       },
       gestures: function () {
         if (unbind) return;
-        unbind = MapGestures.bind(stage, { pan: pan, zoom: zoom, reset: function () { fit(home); } });
+        unbind = MapGestures.bind(stage, { pan: pan, zoom: zoom, reset: function () { fit(home, true); } });
         stage.setAttribute('role', 'group'); // la etiqueta de los gestos va en un grupo, no en un div sin papel
       },
       destroy: function () { if (unbind) unbind(); unbind = null; }
