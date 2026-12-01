@@ -9,7 +9,7 @@
 //   node tools/acomodar-mapa.mjs                 # solo mide y muestra el resultado (no escribe)
 //   node tools/acomodar-mapa.mjs --write         # escribe map, bends y badge en js/data-lineas.js
 //   node tools/acomodar-mapa.mjs --variant h --iter 400000 --seed 7 --write
-//   Opciones: --variant v|h, --width (360 o 760), --maxy (900 en v, 420 en h), --iter, --seed, --write.
+//   Opciones: --variant v|h, --width (360 o 760), --maxy (900 en v, 400 en h), --iter, --seed, --write.
 //
 // Escribe solo las propiedades de su trazo en cada línea (map/bends/badge o mapH/bendsH/badgeH); el resto queda igual.
 import { createRequire } from 'node:module';
@@ -33,7 +33,7 @@ const HZ = VARIANT === 'h';
 const ITER = opt('iter', 250000);
 const SEED = opt('seed', 42);
 const WIDTH = opt('width', HZ ? 760 : 360);
-const MAX_Y = opt('maxy', HZ ? 420 : 900);
+const MAX_Y = opt('maxy', HZ ? 400 : 900); // en h, 400 + 40 = alto 440 a lo más
 const WRITE = args.includes('--write');
 // Llaves del trazo que se acomoda.
 const K = HZ ? { map: 'mapH', bends: 'bendsH', badge: 'badgeH' } : { map: 'map', bends: 'bends', badge: 'badge' };

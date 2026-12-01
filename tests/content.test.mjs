@@ -238,6 +238,7 @@ for (const v of ['v', 'h']) {
     // 20 = lo que mide un renglón de etiqueta con su margen: la insignia puede quedar detrás de la etiqueta, no más lejos.
     const L = lay();
     for (const l of LINEAS) {
+      if (v === 'h') assert.ok(l[BG] !== undefined, l.id + ': falta ' + BG);
       if (l[BG] === undefined) continue;
       assert.ok(Array.isArray(l[BG]) && l[BG].length === 2 && l[BG].every((n) => typeof n === 'number' && Number.isFinite(n)), l.id + '.' + BG);
       const b = L.badges.find((x) => x.line === l.id).box, s = L.byId[l.stations[0]];
