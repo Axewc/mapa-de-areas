@@ -2071,6 +2071,9 @@ async function mapa3dScenarios(browser, setStep) {
     await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
     await g.page.waitForTimeout(1500);
     const tag = vp.width + '×' + vp.height;
+    assert.equal(await g.page.locator('#s-mapa .m3-train-tag').count(), 0, 'sin meta no hay cartel del tren (' + tag + ')');
+    assert.equal(await g.page.locator('#s-mapa .m3-follow').count(), 0, 'sin meta no hay «Seguir al tren» (' + tag + ')');
+    assert.equal(await g.page.evaluate(() => Metro3D.trainState()), null, 'sin meta no hay tren (' + tag + ')');
     if (vp.width < 600) {
       // En el teléfono el trazo entero no cabe a escala natural (1 px por unidad): el inicio queda a esa escala,
       // con 44 px y 12 px, y «todo el trazo» (fitAll) lo muestra entero.
@@ -2108,6 +2111,103 @@ async function mapa3dScenarios(browser, setStep) {
     assert.ok(Math.abs(c.zoom - k0) < 1e-6 && c.moved, 'mismo zoom relativo tras cambiar de trazo');
     assert.deepEqual(g.errors, []);
     await c4.close();
+  }
+
+  setStep('mapa 3D: el tren de la meta lleva su cartel y «Seguir al tren» lo sigue hasta que el usuario mueve el mapa');
+  {
+    const c5 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c5, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    const tagEl = g.page.locator('#s-mapa .m3-train-tag');
+    assert.equal(await tagEl.count(), 1, 'un cartel del tren');
+    assert.equal(await tagEl.getAttribute('aria-hidden'), 'true');
+    assert.equal(await tagEl.textContent(), 'L1 · próxima: ' + ESTACIONES.datos.name);
+    assert.match(await tagEl.textContent(), /^L1 · próxima: /);
+    // El tren sale, frena y se detiene en la estación actual (datos).
+    await g.page.waitForFunction(() => { const t = Metro3D.trainState(); return t && t.stopped; }, null, { timeout: 8000 });
+    const ts = await g.page.evaluate(() => Metro3D.trainState());
+    assert.equal(ts.cars, 3, 'tres vagones');
+    const fol = g.page.locator('#s-mapa .m3-follow');
+    assert.equal(await fol.getAttribute('aria-pressed'), 'false');
+    assert.equal(await fol.getAttribute('aria-label'), 'Seguir al tren');
+    await fol.click();
+    assert.equal(await fol.getAttribute('aria-pressed'), 'true');
+    await g.page.waitForTimeout(1200);
+    const sf = await g.page.evaluate(() => Metro3D.state());
+    assert.ok(sf.zoom >= 2.2 - 1e-6, 'al seguir, zoom de 2.2 o más: ' + sf.zoom);
+    const lead = await g.page.evaluate(() => Metro3D.trainState().lead);
+    assert.ok(Math.hypot(sf.x - lead.x, sf.y - lead.y) < 1, 'la cámara mira al tren');
+    const bx = await g.page.locator('#s-mapa .metro-3d').boundingBox();
+    await g.page.mouse.move(bx.x + 30, bx.y + 60);
+    await g.page.mouse.down();
+    await g.page.mouse.move(bx.x + 90, bx.y + 90, { steps: 6 });
+    await g.page.mouse.up();
+    await g.page.waitForFunction(() => document.querySelector('#s-mapa .m3-follow').getAttribute('aria-pressed') === 'false');
+    // Los botones de la cabecera también lo sueltan.
+    await fol.click();
+    assert.equal(await fol.getAttribute('aria-pressed'), 'true');
+    await g.page.click('#s-mapa .m3-tool[aria-label=Alejar]');
+    assert.equal(await fol.getAttribute('aria-pressed'), 'false', '«Alejar» suelta el tren');
+    assert.deepEqual(g.errors, []);
+    await c5.close();
+  }
+
+  setStep('mapa 3D: con movimiento reducido y 3D elegido, el tren espera quieto en la estación actual con su cartel');
+  for (const cs of ['light', 'dark']) {
+    const c6 = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: cs, deviceScaleFactor: 2 });
+    const g = await openHome(c6, { local: JSON.stringify(progressState()) });
+    await g.page.evaluate(() => localStorage.setItem('mapa.vista', '3d'));
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(300);
+    const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
+    assert.ok(tb && await g.page.isVisible('#s-mapa .m3-train-tag'), 'el cartel se ve con movimiento reducido');
+    const at = await stationAt(g.page, 'datos');
+    const d = Math.hypot(tb.x + tb.width / 2 - at.x, tb.y + tb.height - at.y);
+    assert.ok(d <= 40, 'el cartel queda a 40 px o menos de la estación actual: ' + d.toFixed(1));
+    const ts = await g.page.evaluate(() => Metro3D.trainState());
+    assert.ok(ts.stopped, 'quieto en la parada');
+    if (SHOTS) await g.page.locator('#s-mapa .map-stage').screenshot({ path: path.join(SHOTS, 'tren-390-' + cs + '-quieto.png') });
+    assert.deepEqual(g.errors, []);
+    await c6.close();
+  }
+
+  setStep('mapa 3D: con toda la meta vista, el cartel dice «línea completa» y el tren para en la última (Foco 4)');
+  {
+    const c7 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c7, { local: JSON.stringify(allDoneState()) });
+    await g.page.evaluate(() => localStorage.setItem('mapa.vista', '3d'));
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(300);
+    assert.equal(await g.page.textContent('#s-mapa .m3-train-tag'), 'L1 · línea completa');
+    const last = LINEAS.find((l) => l.id === 'edar-dev-jr').stations.slice(-1)[0];
+    const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
+    const at = await stationAt(g.page, last);
+    assert.ok(Math.hypot(tb.x + tb.width / 2 - at.x, tb.y + tb.height - at.y) <= 40, 'el tren para en la última estación');
+    assert.deepEqual(g.errors, []);
+    await c7.close();
+  }
+
+  setStep('mapa 3D: «todo el trazo» en el teléfono no oculta los nombres de la ruta meta');
+  {
+    const c8 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const g = await openHome(c8, { motion: true, local: JSON.stringify(progressState()) });
+    await g.page.click('#tabbar [data-tab=mapa]');
+    await g.page.waitForSelector('#s-mapa .metro-3d:not([hidden]) canvas', { timeout: 15000 });
+    await g.page.waitForTimeout(1500);
+    await g.page.evaluate(() => MapStage.fitAll());
+    await g.page.waitForTimeout(1200);
+    const r = await g.page.evaluate(() => ({
+      tinyGoal: [...document.querySelectorAll('#s-mapa .m3-st.on-goal.tiny')].map((b) => b.getAttribute('data-station')),
+      goal: document.querySelectorAll('#s-mapa .m3-st.on-goal').length,
+      tiny: document.querySelectorAll('#s-mapa .m3-st.tiny').length }));
+    assert.equal(r.goal, 5);
+    assert.ok(r.tiny > 0, 'a esta escala sí se ocultan nombres de otras líneas (si no, la prueba no prueba nada)');
+    assert.deepEqual(r.tinyGoal, [], 'nombres de la meta ocultos con .tiny');
+    assert.deepEqual(g.errors, []);
+    await c8.close();
   }
 
   setStep('mapa 3D: con «reducir movimiento» y sin preferencia, empieza en 2D');

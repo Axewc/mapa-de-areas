@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   reviewItem, stationProgress, lineProgress, isVisited, itemIds,
-  currentStation, getQuestion, validState, emptyState,
+  currentStation, trainStop, getQuestion, validState, emptyState,
   buildSession, enqueueRepeat, describeSession, nextDue,
   recordAnswer, finishSession, setGoal, totalXp, level, weekKey, streak, mergeState,
   applyShortcut, sessionTail, segmentOffsets, lineasFor,
@@ -105,6 +105,22 @@ test('currentStation devuelve null si todo está visto; no muta argumentos', () 
   reviewItem(prev, true, '2026-11-10', 5);
   assert.deepEqual(prev, { b: 1, due: 'x', t: 0 });
   assert.equal(JSON.stringify(st), copy);
+});
+
+test('trainStop: parada en la estación actual, con su nombre en el cartel', () => {
+  const line = { id: 'x', n: 3, stations: ['a', 'b', 'c', 'd'] };
+  assert.deepEqual(trainStop(line, 'c', { c: { name: 'Ce' } }), { stopIdx: 2, done: false, label: 'L3 · próxima: Ce' });
+});
+test('trainStop: sin estación actual, la línea está completa y el tren para en la última', () => {
+  const line = { id: 'x', n: 3, stations: ['a', 'b', 'c', 'd'] };
+  assert.deepEqual(trainStop(line, null, {}), { stopIdx: 3, done: true, label: 'L3 · línea completa' });
+});
+test('trainStop con datos reales: L1 (edar-dev-jr) con SQL como actual', () => {
+  const line = LINEAS.find(l => l.id === 'edar-dev-jr');
+  const r = trainStop(line, 'sql', ESTACIONES);
+  assert.equal(r.label, 'L1 · próxima: SQL');
+  assert.equal(r.stopIdx, line.stations.indexOf('sql'));
+  assert.equal(r.done, false);
 });
 
 test('primera sesión: 5 pasos nuevos de la primera estación de la meta', () => {

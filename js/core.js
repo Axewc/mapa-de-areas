@@ -108,6 +108,17 @@ function currentStation(state, line, stations) {
   return null;
 }
 
+// Parada del tren de la meta en el mapa 3D: el índice de la estación actual en la línea (o el de la última, si ya no hay
+// actual), si la línea está completa y el cartel («L1 · próxima: SQL» o «L1 · línea completa»). stations da los nombres.
+function trainStop(line, curId, stations) {
+  var last = line.stations.length - 1;
+  var done = curId === null || curId === undefined;
+  var i = done ? -1 : line.stations.indexOf(curId);
+  var st = !done && stations ? stations[curId] : null;
+  return { stopIdx: i >= 0 ? i : last, done: done,
+    label: 'L' + line.n + (done ? ' · línea completa' : ' · próxima: ' + (st ? st.name : curId)) };
+}
+
 // Ítems con caja 1 o más cuya estación existe y cuyo índice es 0 a 5.
 function coreSeenItems(state, stations) {
   var out = [];
@@ -852,7 +863,7 @@ if (typeof module !== 'undefined') module.exports = {
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,
   reviewItem: reviewItem, stationProgress: stationProgress, isVisited: isVisited,
-  lineProgress: lineProgress, currentStation: currentStation,
+  lineProgress: lineProgress, currentStation: currentStation, trainStop: trainStop,
   buildSession: buildSession, enqueueRepeat: enqueueRepeat, describeSession: describeSession,
   nextDue: nextDue,
   XP: XP, recordAnswer: recordAnswer, finishSession: finishSession, setGoal: setGoal,

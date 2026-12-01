@@ -276,7 +276,7 @@ function nearestStation(lay, x, y) {
 // WebGL; entonces el 2D toma los gestos y los botones. La cámara encuadra la meta (o todo el trazo) y deja libre la franja
 // del panel. prev (redibujo): con el mismo trazo, Metro3D conserva la cámara; con otro, la estación más cercana al centro
 // anterior queda en el centro, con el mismo zoom y giro.
-function mount3d(stage, svg, lay, tools, reset, view, prev) {
+function mount3d(stage, svg, lay, tools, reset, view, prev, followBtn) {
   var host = el('div', { class: 'metro-3d', hidden: '' });
   stage.append(host);
   stage.classList.add('is-3d');
@@ -287,6 +287,7 @@ function mount3d(stage, svg, lay, tools, reset, view, prev) {
   var model = {
     width: lay.width, height: lay.height, paths: lay.paths, badges: lay.badges, goal: goal ? goal.id : null,
     variant: lay.variant, focus: (goal && lineBox(lay, goal.id, 40)) || null, bottom: SHEET_H, keep: !!prev,
+    goalStations: goal ? goal.stations.slice() : [], train: goal ? trainStop(goal, cur, ESTACIONES) : null,
     lines: LINEAS.map(function (l) { return { id: l.id, n: l.n, color: l.color, goal: l.id === state.goal }; }),
     nodes: lay.nodes.map(function (n) {
       var info = mapNodeInfo(n, goal, cur);
@@ -301,12 +302,14 @@ function mount3d(stage, svg, lay, tools, reset, view, prev) {
     try {
       ok = Metro3D.mount(host, model, {
         open: function (id) { openEstacion(id, { screen: 'mapa' }); },
+        onFollowChange: function (on) { if (followBtn) followBtn.setAttribute('aria-pressed', String(!!on)); },
         firstFrame: function () {
           // Si el foco estaba en una estación del SVG, pasa a la misma estación en 3D.
           var had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.getAttribute('data-station') : null;
           svg.setAttribute('hidden', '');
           tools.hidden = false;
           reset.hidden = true;
+          if (followBtn) followBtn.hidden = false;
           if (had) { var b = host.querySelector('[data-station="' + had + '"]'); if (b) b.focus({ preventScroll: true }); }
         }
       });
@@ -321,6 +324,7 @@ function mount3d(stage, svg, lay, tools, reset, view, prev) {
   };
   var fail = function () {
     Metro3D.destroy();
+    if (followBtn) followBtn.hidden = true;
     if (host.parentNode) host.parentNode.removeChild(host);
     stage.classList.remove('is-3d');
     svg.removeAttribute('hidden');
@@ -332,7 +336,8 @@ function mount3d(stage, svg, lay, tools, reset, view, prev) {
 }
 
 // Botones de la cabecera: acercar, alejar y reencuadrar. Actúan sobre el 3D si está a la vista; si no, sobre el SVG.
-function mapTools(stage) {
+// Con meta, también «Seguir al tren» (solo en 3D: se muestra al pintar el primer cuadro).
+function mapTools(stage, hasGoal) {
   var on3d = function () { return stage.classList.contains('is-3d'); };
   var zin = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Acercar', text: '+' });
   var zout = el('button', { type: 'button', class: 'm3-tool', 'aria-label': 'Alejar', text: '−' });
@@ -345,8 +350,18 @@ function mapTools(stage) {
     if (on3d()) Metro3D.resetView();
     else if (mapView2d) { mapView2d.fitGoal(); zin.focus({ preventScroll: true }); } // el botón se oculta: el foco pasa a «Acercar»
   });
-  var box = el('div', { class: 'm3-tools' }, reset, zin, zout);
-  return { box: box, reset: reset };
+  var follow = null;
+  if (hasGoal) {
+    follow = el('button', { type: 'button', class: 'm3-tool m3-follow', hidden: '', 'aria-pressed': 'false', 'aria-label': 'Seguir al tren' },
+      el('span', { class: 'm3-ico m3-ico-train', 'aria-hidden': 'true' }), el('span', { class: 'm3-txt', text: 'Seguir al tren' }));
+    follow.addEventListener('click', function () {
+      var on = follow.getAttribute('aria-pressed') !== 'true';
+      on = Metro3D.follow(on);
+      follow.setAttribute('aria-pressed', String(!!on));
+    });
+  }
+  var box = el('div', { class: 'm3-tools' }, follow, reset, zin, zout);
+  return { box: box, reset: reset, follow: follow };
 }
 
 // Panel inferior «Líneas y leyenda»: un botón con aria-expanded y, después, la leyenda y la lista de líneas.
@@ -418,7 +433,7 @@ function renderMapa(keep) {
   var lay = mapLayout(LINEAS, ESTACIONES, variant);
   var svg = mapSvg(lay);
   var stage = el('div', { class: 'map-stage' }, svg);
-  var tools = mapTools(stage);
+  var tools = mapTools(stage, !!lineById(state.goal));
   var use3d = Metro3D.supported() && mapView() === '3d';
   var head = el('div', { class: 'map-head' }, el('h1', { text: 'Mapa' }));
   if (Metro3D.supported()) head.append(viewSwitch(use3d));
@@ -465,7 +480,7 @@ function renderMapa(keep) {
     mapRO.observe(stage);
   }
 
-  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, oldLay: oldLay });
+  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, oldLay: oldLay }, tools.follow);
   else Metro3D.destroy();
   lineaShown = null; estShown = null;
   // La estación enfocada antes del redibujo conserva el foco (antes de show(), que si no lo mandaría al título).

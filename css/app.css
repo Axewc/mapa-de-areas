@@ -487,10 +487,12 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
   padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 #s-mapa .map-head h1 { font-size: 1.5rem; margin-right: auto; }
 .map-head .view-switch { align-self: center; }
-@media (max-width: 359px) {
+/* En el teléfono caben el título, el conmutador y hasta cuatro botones redondos (Seguir al tren, Reencuadrar, +, −). */
+@media (max-width: 419px) {
   .map-head { gap: 6px; }
   #s-mapa .map-head h1 { font-size: 1.3rem; }
   .map-head .vs-b { min-width: 40px; padding: 0 8px; }
+  .map-head .m3-tools { gap: 4px; }
 }
 .map-stage { position: relative; flex: none; overflow: hidden; overflow: clip;
   height: calc(100vh - var(--tabbar-h) - var(--map-head-h)); height: calc(100dvh - var(--tabbar-h) - var(--map-head-h));
@@ -577,6 +579,11 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
 .m3-badge { position: absolute; left: 0; top: 0; font-family: var(--f-mono); font-size: 10.5px; font-weight: 600; color: var(--ink);
   background: var(--panel); border: 2.5px solid var(--lc); border-radius: 999px; padding: 0 5px; line-height: 13px; will-change: transform;
   box-shadow: 0 2px 4px rgb(0 0 0 / 0.12); }
+/* Cartel del tren de la meta («L1 · próxima: SQL»): decorativo (aria-hidden), sigue a la cabina en pantalla. */
+.m3-train-tag { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; white-space: nowrap; will-change: transform;
+  font: 600 11.5px/1 var(--f-mono); color: var(--mark-ink); background: var(--mark); border: 1.5px solid var(--ink);
+  border-radius: 6px; padding: 4px 7px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.18); }
+.m3-train-tag.off { visibility: hidden; }
 .m3-tools { display: flex; justify-content: flex-end; gap: 6px; }
 .m3-tools[hidden] { display: none; }
 .m3-tool { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel);
@@ -587,6 +594,14 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4'/%3E%3C/svg%3E") center / contain no-repeat; }
 @media (max-width: 419px) { .m3-reset { padding: 0; } .m3-reset .m3-ico { display: block; } .m3-reset .m3-txt { display: none; } }
 .m3-tool:hover { border-color: var(--ink); }
+/* «Seguir al tren»: pulsado, en tinta; en pantallas angostas, solo el icono de un tren (el nombre accesible no cambia). */
+.m3-follow { font-size: 0.85rem; gap: 6px; }
+.m3-follow[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.m3-ico-train {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='2.5' width='12' height='12' rx='3'/%3E%3Cpath d='M4 9h12M7.5 12h0M12.5 12h0M7 17.5l1.5-3M13 17.5l-1.5-3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='2.5' width='12' height='12' rx='3'/%3E%3Cpath d='M4 9h12M7.5 12h0M12.5 12h0M7 17.5l1.5-3M13 17.5l-1.5-3'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (max-width: 559px) { .m3-follow { padding: 0; } .m3-follow .m3-ico { display: block; } .m3-follow .m3-txt { display: none; } }
+
 .m3-reset { font-size: 0.85rem; }
 .view-switch { display: inline-flex; align-self: flex-start; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; background: var(--panel); gap: 2px; }
 .vs-b { min-width: 48px; min-height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
