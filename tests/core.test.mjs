@@ -880,6 +880,23 @@ test('mapLayout: variante h usa mapH/bendsH/badgeH y ancho 760; sin variante es 
   assert.deepEqual({ ...d, variant: 0 }, { ...v, variant: 0 });
 });
 
+test('mapCrossings y mapOverlaps leen bendsH con el trazo horizontal', () => {
+  // a(0,0)→b(100,50): con 'd' sale en diagonal a (50,50) y sigue recto; con 's' va recto a (50,0) y baja en diagonal.
+  // c(60,-10)→d(60,30) es vertical en x = 60: solo cruza la ruta 's'.
+  const ST = { a: { name: 'A' }, b: { name: 'B' }, c: { name: 'C' }, d: { name: 'D' } };
+  const m = { a: [100, 100], b: [200, 150], c: [160, 90], d: [160, 130] };
+  const lines = [
+    { id: 'p', n: 1, stations: ['a', 'b'], map: m, mapH: m, bends: {}, bendsH: { 'a|b': 's' } },
+    { id: 'q', n: 2, stations: ['c', 'd'], map: m, mapH: m }
+  ];
+  assert.deepEqual(mapCrossings(mapLayout(lines, ST, 'v'), lines), []);
+  assert.deepEqual(mapCrossings(mapLayout(lines, ST, 'h'), lines), ['a|b x c|d']);
+  const sob = [{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [0, 0], b: [100, 0] }, mapH: { a: [0, 0], b: [100, 0] } },
+    { id: 'q', n: 2, stations: ['c', 'd'], map: { c: [20, 40], d: [80, 40] }, mapH: { c: [20, 0], d: [80, 0] } }];
+  assert.deepEqual(mapOverlaps(mapLayout(sob, ST, 'v'), sob), []);
+  assert.deepEqual(mapOverlaps(mapLayout(sob, ST, 'h'), sob), ['a|b sobre c|d']);
+});
+
 test('mapVariantFor: horizontal solo si es más ancho que alto', () => {
   assert.equal(mapVariantFor(844, 390), 'h');
   assert.equal(mapVariantFor(390, 844), 'v');

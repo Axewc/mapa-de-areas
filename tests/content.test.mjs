@@ -194,89 +194,114 @@ test('las 21 preguntas de Getnet se conservan', () => {
   for (const { q } of GETNET) assert.ok(enGetnet.includes(q), 'no está en una estación de Getnet: «' + q + '»');
 });
 
-test('cada estación de cada línea existe y tiene coordenadas dentro del lienzo (16 ≤ x ≤ 344, y ≥ 16)', () => {
-  for (const l of LINEAS) {
-    assert.deepEqual(Object.keys(l.map).sort(), [...l.stations].sort(), l.id + ': map y stations no coinciden');
-    for (const s of l.stations) {
-      assert.ok(ESTACIONES[s], l.id + ': falta la estación ' + s);
-      const c = l.map[s];
-      assert.ok(Array.isArray(c) && (c.length === 2 || c.length === 3), l.id + '.' + s);
-      assert.ok(c[0] >= 16 && c[0] <= 344 && c[1] >= 16, l.id + '.' + s + ' fuera del lienzo');
-      if (c.length === 3) assert.ok(['l', 'r', 't', 'b'].includes(c[2]), l.id + '.' + s);
+// El mapa tiene dos trazos: vertical ('v': map, bends, badge; 360 de ancho) y horizontal ('h': mapH, bendsH, badgeH; 760).
+// Las mismas reglas valen para los dos.
+for (const v of ['v', 'h']) {
+  const W = v === 'h' ? 760 : 360;
+  const M = v === 'h' ? 'mapH' : 'map', B = v === 'h' ? 'bendsH' : 'bends', BG = v === 'h' ? 'badgeH' : 'badge';
+  const T = '[' + v + '] ';
+  const lay = () => mapLayout(LINEAS, ESTACIONES, v);
+
+  test(T + 'cada estación de cada línea existe y tiene coordenadas dentro del lienzo (16 ≤ x ≤ ' + (W - 16) + ', y ≥ 16)', () => {
+    for (const l of LINEAS) {
+      assert.ok(l[M], l.id + ': falta ' + M);
+      assert.deepEqual(Object.keys(l[M]).sort(), [...l.stations].sort(), l.id + ': ' + M + ' y stations no coinciden');
+      for (const s of l.stations) {
+        assert.ok(ESTACIONES[s], l.id + ': falta la estación ' + s);
+        const c = l[M][s];
+        assert.ok(Array.isArray(c) && (c.length === 2 || c.length === 3), l.id + '.' + s);
+        assert.ok(c[0] >= 16 && c[0] <= W - 16 && c[1] >= 16, l.id + '.' + s + ' fuera del lienzo');
+        if (c.length === 3) assert.ok(['l', 'r', 't', 'b'].includes(c[2]), l.id + '.' + s);
+      }
     }
-  }
-});
+  });
+
+  test(T + 'una estación compartida tiene las mismas coordenadas en todas sus líneas', () => {
+    const pos = {};
+    for (const l of LINEAS) for (const s of l.stations) {
+      const c = l[M][s], k = c[0] + ',' + c[1] + ',' + (c[2] || 'r');
+      if (s in pos) assert.equal(k, pos[s], s + ' en ' + l.id); else pos[s] = k;
+    }
+  });
+
+  test(T + 'dos estaciones distintas quedan al menos a 44 px (un objetivo táctil cada una)', () => {
+    const pos = {};
+    for (const l of LINEAS) for (const s of l.stations) pos[s] = l[M][s];
+    const ks = Object.keys(pos);
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+      const a = pos[ks[i]], b = pos[ks[j]];
+      assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) >= 44, ks[i] + ' y ' + ks[j]);
+    }
+  });
+
+  test(T + 'insignia «L#»: si la línea trae ' + BG + ', es [x, y] y queda pegada a su primera estación (a 20 o menos de su marcador)', () => {
+    // 20 = lo que mide un renglón de etiqueta con su margen: la insignia puede quedar detrás de la etiqueta, no más lejos.
+    const L = lay();
+    for (const l of LINEAS) {
+      if (l[BG] === undefined) continue;
+      assert.ok(Array.isArray(l[BG]) && l[BG].length === 2 && l[BG].every((n) => typeof n === 'number' && Number.isFinite(n)), l.id + '.' + BG);
+      const b = L.badges.find((x) => x.line === l.id).box, s = L.byId[l.stations[0]];
+      const dx = Math.max(0, b.x0 - (s.x + s.w / 2), (s.x - s.w / 2) - b.x1);
+      const dy = Math.max(0, b.y0 - (s.y + s.h / 2), (s.y - s.h / 2) - b.y1);
+      assert.ok(Math.hypot(dx, dy) <= 20, l.id + ': la insignia queda a ' + Math.hypot(dx, dy).toFixed(1) + ' de ' + s.id);
+    }
+  });
+
+  test(T + 'mapa de metro: todos los tramos van en horizontal, vertical o a 45°', () => {
+    const L = lay();
+    for (const id in L.paths) for (const sg of L.paths[id]) {
+      const dx = Math.abs(sg[2] - sg[0]), dy = Math.abs(sg[3] - sg[1]);
+      assert.ok(dx < 0.01 || dy < 0.01 || Math.abs(dx - dy) < 0.01, id + ': ' + sg.map((n) => n.toFixed(1)).join(','));
+    }
+  });
+
+  test(T + B + ': cada clave es un tramo de su línea, vale «d» o «s» y un tramo compartido tiene el mismo quiebre en todas', () => {
+    const seen = {};
+    for (const l of LINEAS) {
+      const keys = new Set(l.stations.slice(1).map((s, i) => [l.stations[i], s].sort().join('|')));
+      for (const [k, val] of Object.entries(l[B] || {})) {
+        assert.ok(keys.has(k), l.id + ': ' + k + ' no es un tramo de la línea');
+        assert.ok(val === 'd' || val === 's', l.id + '.' + k);
+      }
+      for (const k of keys) {
+        const val = (l[B] || {})[k] || 'd';
+        if (k in seen) assert.equal(val, seen[k], k + ' en ' + l.id); else seen[k] = val;
+      }
+    }
+  });
+
+  test(T + 'mapa sin vías encimadas: dos tramos distintos no corren sobre la misma recta (salvo al salir juntos de una estación, 30 o menos)', () => {
+    assert.deepEqual(mapOverlaps(lay(), LINEAS, 30), []);
+  });
+
+  test(T + 'mapa poco enredado: a lo más 3 cruces entre tramos', () => {
+    const c = mapCrossings(lay(), LINEAS);
+    assert.ok(c.length <= 3, c.join('; '));
+  });
+
+  test(T + 'mapa legible: ninguna etiqueta se encima con otra, con una estación o con una línea', () => {
+    assert.deepEqual(mapIssues(lay(), 44), []);
+  });
+}
 
 test('cada estación aparece en alguna línea', () => {
   const usadas = new Set(LINEAS.flatMap(l => l.stations));
   for (const id of ids) assert.ok(usadas.has(id), id);
 });
 
-test('una estación compartida tiene las mismas coordenadas en todas sus líneas', () => {
-  const pos = {};
-  for (const l of LINEAS) for (const s of l.stations) {
-    const c = l.map[s], k = c[0] + ',' + c[1] + ',' + (c[2] || 'r');
-    if (s in pos) assert.equal(k, pos[s], s + ' en ' + l.id); else pos[s] = k;
-  }
+test('el trazo horizontal es más ancho que alto', () => {
+  const h = mapLayout(LINEAS, ESTACIONES, 'h');
+  assert.ok(h.height <= 440, 'alto ' + h.height);
 });
 
-test('dos estaciones distintas quedan al menos a 44 px (un objetivo táctil cada una)', () => {
+test('centro con aire: en el trazo vertical, git, sql, datos y pruebas-auto quedan a 56 o más entre sí', () => {
   const pos = {};
   for (const l of LINEAS) for (const s of l.stations) pos[s] = l.map[s];
-  const ks = Object.keys(pos);
-  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
-    const a = pos[ks[i]], b = pos[ks[j]];
-    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) >= 44, ks[i] + ' y ' + ks[j]);
+  const c = ['git', 'sql', 'datos', 'pruebas-auto'];
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+    const a = pos[c[i]], b = pos[c[j]], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    assert.ok(d >= 56, c[i] + ' y ' + c[j] + ' a ' + d.toFixed(1));
   }
-});
-
-test('insignia «L#»: si la línea trae badge, es [x, y] y queda pegada a su primera estación (a 20 o menos de su marcador)', () => {
-  // 20 = lo que mide un renglón de etiqueta con su margen: la insignia puede quedar detrás de la etiqueta, no más lejos.
-  const lay = mapLayout(LINEAS, ESTACIONES);
-  for (const l of LINEAS) {
-    if (l.badge === undefined) continue;
-    assert.ok(Array.isArray(l.badge) && l.badge.length === 2 && l.badge.every((v) => typeof v === 'number' && Number.isFinite(v)), l.id + '.badge');
-    const b = lay.badges.find((x) => x.line === l.id).box, s = lay.byId[l.stations[0]];
-    const dx = Math.max(0, b.x0 - (s.x + s.w / 2), (s.x - s.w / 2) - b.x1);
-    const dy = Math.max(0, b.y0 - (s.y + s.h / 2), (s.y - s.h / 2) - b.y1);
-    assert.ok(Math.hypot(dx, dy) <= 20, l.id + ': la insignia queda a ' + Math.hypot(dx, dy).toFixed(1) + ' de ' + s.id);
-  }
-});
-
-test('mapa de metro: todos los tramos van en horizontal, vertical o a 45°', () => {
-  const lay = mapLayout(LINEAS, ESTACIONES);
-  for (const id in lay.paths) for (const sg of lay.paths[id]) {
-    const dx = Math.abs(sg[2] - sg[0]), dy = Math.abs(sg[3] - sg[1]);
-    assert.ok(dx < 0.01 || dy < 0.01 || Math.abs(dx - dy) < 0.01, id + ': ' + sg.map((v) => v.toFixed(1)).join(','));
-  }
-});
-
-test('bends: cada clave es un tramo de su línea, vale «d» o «s» y un tramo compartido tiene el mismo quiebre en todas', () => {
-  const seen = {};
-  for (const l of LINEAS) {
-    const keys = new Set(l.stations.slice(1).map((s, i) => [l.stations[i], s].sort().join('|')));
-    for (const [k, v] of Object.entries(l.bends || {})) {
-      assert.ok(keys.has(k), l.id + ': ' + k + ' no es un tramo de la línea');
-      assert.ok(v === 'd' || v === 's', l.id + '.' + k);
-    }
-    for (const k of keys) {
-      const v = (l.bends || {})[k] || 'd';
-      if (k in seen) assert.equal(v, seen[k], k + ' en ' + l.id); else seen[k] = v;
-    }
-  }
-});
-
-test('mapa sin vías encimadas: dos tramos distintos no corren sobre la misma recta (salvo al salir juntos de una estación, 30 o menos)', () => {
-  assert.deepEqual(mapOverlaps(mapLayout(LINEAS, ESTACIONES), LINEAS, 30), []);
-});
-
-test('mapa poco enredado: a lo más 3 cruces entre tramos', () => {
-  const c = mapCrossings(mapLayout(LINEAS, ESTACIONES), LINEAS);
-  assert.ok(c.length <= 3, c.join('; '));
-});
-
-test('mapa legible: ninguna etiqueta se encima con otra, con una estación o con una línea', () => {
-  assert.deepEqual(mapIssues(mapLayout(LINEAS, ESTACIONES), 44), []);
 });
 
 test('términos técnicos en el glosario', () => {

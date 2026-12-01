@@ -448,10 +448,11 @@ function octiOffset(pts, o) {
 
 // Cruces entre tramos de estaciones distintas (sin contar los que comparten una estación ni los paralelos de un mismo
 // tramo): cada par de pares de estaciones se cuenta una vez. Es la medida de qué tan enredado está el mapa.
+// Los quiebres salen de bends o, si layout es del trazo horizontal, de bendsH.
 function mapRoutes(layout, lines) {
   var routes = [], seen = {}, i, j, a, b;
   for (i = 0; i < lines.length; i++) {
-    var l = lines[i], bends = l.bends || {};
+    var l = lines[i], bends = (layout.variant === 'h' ? l.bendsH : l.bends) || {};
     for (j = 1; j < l.stations.length; j++) {
       a = layout.byId[l.stations[j - 1]]; b = layout.byId[l.stations[j]];
       if (!a || !b) continue;
