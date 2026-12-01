@@ -273,8 +273,10 @@ function nearestStation(lay, x, y) {
 }
 
 // Monta el 3D encima del SVG, dentro del escenario. El SVG se ve mientras llega Three.js y se queda si no llega o falla
-// WebGL; entonces el 2D toma los gestos y los botones.
-function mount3d(stage, svg, lay, tools, reset, view) {
+// WebGL; entonces el 2D toma los gestos y los botones. La cámara encuadra la meta (o todo el trazo) y deja libre la franja
+// del panel. prev (redibujo): con el mismo trazo, Metro3D conserva la cámara; con otro, la estación más cercana al centro
+// anterior queda en el centro, con el mismo zoom y giro.
+function mount3d(stage, svg, lay, tools, reset, view, prev) {
   var host = el('div', { class: 'metro-3d', hidden: '' });
   stage.append(host);
   stage.classList.add('is-3d');
@@ -284,6 +286,7 @@ function mount3d(stage, svg, lay, tools, reset, view) {
   var cur = goal ? currentStation(state, goal, ESTACIONES) : null;
   var model = {
     width: lay.width, height: lay.height, paths: lay.paths, badges: lay.badges, goal: goal ? goal.id : null,
+    variant: lay.variant, focus: (goal && lineBox(lay, goal.id, 40)) || null, bottom: SHEET_H, keep: !!prev,
     lines: LINEAS.map(function (l) { return { id: l.id, n: l.n, color: l.color, goal: l.id === state.goal }; }),
     nodes: lay.nodes.map(function (n) {
       var info = mapNodeInfo(n, goal, cur);
@@ -308,8 +311,13 @@ function mount3d(stage, svg, lay, tools, reset, view) {
         }
       });
     } catch (e) { ok = false; }
-    if (ok) Metro3D.setResetButton(reset);
-    else fail();
+    if (!ok) { fail(); return; }
+    Metro3D.setResetButton(reset);
+    if (prev && prev.c3 && prev.c3.moved && prev.variant !== model.variant) {
+      var n = nearestStation(prev.oldLay, prev.c3.x, prev.c3.y);
+      var to = n && lay.byId[n.id];
+      if (to) Metro3D.centerOn(to.x, to.y, true);
+    }
   };
   var fail = function () {
     Metro3D.destroy();
@@ -389,14 +397,14 @@ function mapStageSize(root) {
 }
 
 // keep: redibujo de la misma pantalla (sincronización, conmutador 2D/3D o cambio de trazo al girar). Conserva la estación
-// enfocada, el panel y, en 2D, la vista: con el mismo trazo, el mismo centro y zoom; con otro trazo, la estación más
+// enfocada, el panel y la vista (2D o 3D, si se movió): con el mismo trazo, el mismo centro y zoom; con otro trazo, la estación más
 // cercana al centro anterior queda en el centro, con el mismo zoom relativo.
 function renderMapa(keep) {
   var root = screens.mapa;
   var prev = null;
   if (keep && mapView2d) {
     var a = document.activeElement;
-    prev = { variant: MapStage.variant, view: mapView2d.state(),
+    prev = { variant: MapStage.variant, view: mapView2d.state(), c3: Metro3D.active() ? Metro3D.state() : null,
       station: a && root.contains(a) && a.getAttribute ? a.getAttribute('data-station') : null };
   }
   if (!keep) mapSheetOpen = false;
@@ -444,7 +452,7 @@ function renderMapa(keep) {
   MapStage.variant = variant;
   MapStage.ready = false;
   MapStage.fitGoal = function () { if (on3d()) Metro3D.resetView(); else view.fitGoal(); };
-  MapStage.fitAll = function () { if (on3d()) Metro3D.resetView(); else view.fitAll(); };
+  MapStage.fitAll = function () { if (on3d()) Metro3D.fitAll(); else view.fitAll(); };
 
   // El trazo se elige por la forma del escenario; si cambia (girar el teléfono, cambiar la ventana), se redibuja.
   if (typeof ResizeObserver !== 'undefined') {
@@ -457,7 +465,7 @@ function renderMapa(keep) {
     mapRO.observe(stage);
   }
 
-  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view);
+  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, oldLay: oldLay });
   else Metro3D.destroy();
   lineaShown = null; estShown = null;
   // La estación enfocada antes del redibujo conserva el foco (antes de show(), que si no lo mandaría al título).

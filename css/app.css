@@ -543,15 +543,18 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
 .metro .lab { font-family: var(--f-body); font-size: 12px; font-weight: 500; fill: var(--ink);
   paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
 .metro .cur .lab { font-weight: 700; }
-/* Mapa en 3D (js/mapa-3d.js): lienzo WebGL decorativo y, encima, un botón por estación donde cae en pantalla. */
+/* Mapa en 3D (js/mapa-3d.js): lienzo WebGL decorativo y, encima, un botón por estación donde cae en pantalla.
+   --k: px por unidad del mapa en esa estación (tamaño de la ficha en pantalla); --s: escala de la letra (de 1 a 1.6).
+   El botón cubre la ficha y mide al menos 44 px (área táctil); la etiqueta va desde el centro, junto a la ficha (--bw × --bh). */
 .metro-3d { position: absolute; inset: 0; overflow: hidden;
-  touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
 .metro-3d:active { cursor: grabbing; }
+.metro-3d:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .m3-canvas { position: absolute; inset: 0; display: block; }
 .m3-labels, .m3-badges { position: absolute; inset: 0; }
 .m3-badges { pointer-events: none; }
-.m3-st { --s: 1; --bw: 16; --bh: 16; position: absolute; left: 0; top: 0; padding: 0;
-  width: calc((var(--bw) * 1px + 6px) * var(--s)); height: calc((var(--bh) * 1px + 6px) * var(--s));
+.m3-st { --s: 1; --k: 1; --bw: 16; --bh: 16; position: absolute; left: 0; top: 0; padding: 0;
+  width: max(44px, calc((var(--bw) * 1px + 6px) * var(--k))); height: max(44px, calc((var(--bh) * 1px + 6px) * var(--k)));
   border: 0; border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; will-change: transform; }
 .m3-st.off { visibility: hidden; }
 .m3-t { position: absolute; display: flex; flex-direction: column; white-space: nowrap; pointer-events: auto;
@@ -561,10 +564,10 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
 .m3-st.cur .m3-t { font-weight: 700; }
 .m3-st.tiny .m3-t { opacity: 0; transition: opacity 160ms ease; }
 .m3-st.tiny:hover .m3-t, .m3-st.tiny:focus-visible .m3-t, .m3-st.tiny.cur .m3-t { opacity: 1; z-index: 1; }
-.m3-t.side-r { left: calc(100% + 4px * var(--s)); top: 50%; transform: translateY(-50%); align-items: flex-start; }
-.m3-t.side-l { right: calc(100% + 4px * var(--s)); top: 50%; transform: translateY(-50%); align-items: flex-end; }
-.m3-t.side-t { bottom: calc(100% + 1px); left: 50%; transform: translateX(-50%); align-items: center; }
-.m3-t.side-b { top: calc(100% + 1px); left: 50%; transform: translateX(-50%); align-items: center; }
+.m3-t.side-r { left: calc(50% + (var(--bw) * 0.5px + 3px) * var(--k) + 4px * var(--s)); top: 50%; transform: translateY(-50%); align-items: flex-start; }
+.m3-t.side-l { right: calc(50% + (var(--bw) * 0.5px + 3px) * var(--k) + 4px * var(--s)); top: 50%; transform: translateY(-50%); align-items: flex-end; }
+.m3-t.side-t { bottom: calc(50% + (var(--bh) * 0.5px + 3px) * var(--k) + 1px); left: 50%; transform: translateX(-50%); align-items: center; }
+.m3-t.side-b { top: calc(50% + (var(--bh) * 0.5px + 3px) * var(--k) + 1px); left: 50%; transform: translateX(-50%); align-items: center; }
 .m3-st:hover .m3-t, .m3-st:focus-visible .m3-t { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 /* Foco: el mismo aro de dos tonos del mapa plano, alrededor de la ficha. */
 .m3-st:focus { outline: none; }
