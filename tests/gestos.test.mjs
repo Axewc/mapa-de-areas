@@ -135,8 +135,8 @@ test('tras el pellizco, el dedo que queda sigue haciendo pan sin saltos', () => 
   var n = r.calls.length;
   fire(host, 'pointermove', ptr(1, 160, 150, { pointerType: 'touch' }));
   var pans = r.calls.slice(n).filter(function (c) { return c.n === 'pan'; });
-  assert.ok(Math.abs(r.sum('pan', 0)) < 200);
-  assert.equal(pans.length <= 1, true);
+  assert.equal(pans.length, 1);
+  assert.deepEqual(pans[0].a, [10, 0]);
 });
 
 test('doble clic -> zoom(1.6)', () => {
@@ -186,4 +186,35 @@ test('unbind quita todos los listeners', () => {
   fire(host, 'pointerdown', ptr(1, 0, 0));
   fire(host, 'pointermove', ptr(1, 50, 0));
   assert.equal(r.calls.length, 0);
+});
+
+test('Ctrl/Cmd/Alt + tecla: no se maneja ni se previene', () => {
+  var host = fakeHost(), r = recorder();
+  MapGestures.bind(host, r);
+  ['ctrlKey', 'metaKey', 'altKey'].forEach(function (mod) {
+    var props = { key: '+' }; props[mod] = true;
+    var e = fire(host, 'keydown', props);
+    assert.equal(e.defaultPrevented, false);
+  });
+  assert.equal(r.calls.length, 0);
+});
+
+test('puntero de ratón viejo (buttons 0) se descarta sin pan', () => {
+  var host = fakeHost(), r = recorder();
+  MapGestures.bind(host, r);
+  fire(host, 'pointerdown', ptr(1, 100, 100));
+  fire(host, 'pointermove', ptr(1, 150, 100, { buttons: 0 }));
+  fire(host, 'pointermove', ptr(1, 200, 100, { buttons: 0 }));
+  assert.equal(r.calls.length, 0);
+});
+
+test('dos dedos que giran -> rotate con el delta del ángulo', () => {
+  var host = fakeHost(), r = recorder();
+  MapGestures.bind(host, r);
+  fire(host, 'pointerdown', ptr(1, 100, 150, { pointerType: 'touch' }));
+  fire(host, 'pointerdown', ptr(2, 300, 150, { pointerType: 'touch' }));
+  fire(host, 'pointermove', ptr(2, 300, 250, { pointerType: 'touch' }));
+  var rot = r.calls.filter(function (c) { return c.n === 'rotate'; });
+  assert.equal(rot.length, 1);
+  assert.ok(Math.abs(rot[0].a[0] - Math.atan2(100, 200)) < 1e-9);
 });

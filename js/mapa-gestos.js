@@ -1,5 +1,6 @@
 // Gestos del mapa (ES5). Define la global MapGestures; exporta en Node para las pruebas.
 // Convierte eventos de puntero, rueda y teclado del contenedor en órdenes de mover, acercar, girar e inclinar.
+// Órdenes: pan(dx, dy), zoom(f, x, y), reset(), y opcionales rotate(dRad) y tilt(dRad). Las estaciones se abren con el clic nativo.
 // Las coordenadas que recibe cada orden son relativas al contenedor. rotate y tilt son opcionales (el mapa 2D no los pasa).
 
 var MapGestures = (function () {
@@ -26,7 +27,7 @@ var MapGestures = (function () {
     function two() {
       var a = ptrs[order[0]], b = ptrs[order[1]];
       return {
-        d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        d: Math.max(1, Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))),
         a: Math.atan2(b.y - a.y, b.x - a.x),
         cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2
       };
@@ -56,10 +57,11 @@ var MapGestures = (function () {
     function onMove(e) {
       var p = ptrs[e.pointerId];
       if (!p) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { onUp(e); return; }   // el botón se soltó fuera: estado viejo
       p.x = e.clientX; p.y = e.clientY;
       if (order.length >= 2 && pinch && order.indexOf(e.pointerId) < 2) {
         var cur = two(), o = host.getBoundingClientRect();
-        var mdx = cur.cx - pinch.cx, mdy = cur.cy - pinch.cy, mm = Math.hypot(mdx, mdy);
+        var mdx = cur.cx - pinch.cx, mdy = cur.cy - pinch.cy, mm = Math.sqrt(mdx * mdx + mdy * mdy);
         var dd = cur.d - pinch.d;
         var da = cur.a - pinch.a;
         if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
@@ -75,7 +77,7 @@ var MapGestures = (function () {
       }
       if (!st || order.length !== 1) return;
       if (!st.started) {
-        if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) <= DRAG_PX) return;
+        if ((e.clientX - st.sx) * (e.clientX - st.sx) + (e.clientY - st.sy) * (e.clientY - st.sy) <= DRAG_PX * DRAG_PX) return;
         st.started = true;
         dragged = true;
         try { host.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ }
@@ -123,7 +125,7 @@ var MapGestures = (function () {
     function onCtx(e) { if (dragged || (st && st.alt)) e.preventDefault(); }
 
     function onKey(e) {
-      if (e.target !== host) return;
+      if (e.target !== host || e.ctrlKey || e.metaKey || e.altKey) return;   // los atajos del navegador siguen valiendo
       var r = host.getBoundingClientRect(), k = e.key, ok = true;
       if (k === 'ArrowLeft') h.pan(KEY_PAN, 0);
       else if (k === 'ArrowRight') h.pan(-KEY_PAN, 0);
