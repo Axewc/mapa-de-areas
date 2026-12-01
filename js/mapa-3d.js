@@ -699,13 +699,17 @@ var Metro3D = (function () {
   // Gestos de mapa (js/mapa-gestos.js) en el contenedor: arrastrar mueve, rueda y pellizco acercan hacia el punto,
   // botón derecho o Mayús (o dos dedos) giran e inclinan; flechas, + y − con el contenedor enfocado; 0 reencuadra.
   function bindControls(m) {
-    m.unbind = MapGestures.bind(m.host, {
+    // Tocar el mapa (aunque no se arrastre) también suelta «Seguir al tren».
+    var onDown = function () { unfollow(m); };
+    m.host.addEventListener('pointerdown', onDown);
+    var unbindGestures = MapGestures.bind(m.host, {
       pan: function (dx, dy) { unfollow(m); panBy(m, dx, dy); },
       zoom: function (f, x, y) { unfollow(m); zoomAt(m, f, x, y, true); },
       rotate: function (d) { unfollow(m); rotateBy(m, d); },
       tilt: function (d) { unfollow(m); tiltBy(m, d); },
       reset: function () { resetView(); }
     });
+    m.unbind = function () { m.host.removeEventListener('pointerdown', onDown); unbindGestures(); };
     m.host.setAttribute('role', 'group'); // la etiqueta de los gestos va en un grupo, no en un div sin papel
   }
 
@@ -858,6 +862,8 @@ var Metro3D = (function () {
     if (m.mq && m.mq.removeEventListener) m.mq.removeEventListener('change', m.onScheme);
     if (m.unbind) m.unbind();
     m.disposables.forEach(function (d) { if (d && d.dispose) d.dispose(); });
+    // La sombra del sol tiene su propio render target (uno por montaje): se libera con la luz.
+    if (m.sun) { if (m.sun.dispose) m.sun.dispose(); else if (m.sun.shadow && m.sun.shadow.dispose) m.sun.shadow.dispose(); }
     if (renderer && renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
     if (renderer) renderer.renderLists.dispose();
   }
@@ -867,8 +873,10 @@ var Metro3D = (function () {
 
   function setResetButton(b) { if (cur) cur.resetBtn = b; }
   function active() { return !!cur; }
+  // Para las pruebas: memoria de WebGL del renderer (texturas y geometrías vivas). null sin renderer.
+  function debugInfo() { return renderer ? { textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries } : null; }
 
   return { supported: supported, ready: ready, load: load, mount: mount, destroy: destroy, refresh: refresh,
     highlightLine: highlightLine, resetView: resetView, fitAll: fitAll, zoomBy: zoomBy, center: center, centerOn: centerOn, state: state, setResetButton: setResetButton, active: active,
-    follow: follow, trainState: trainState };
+    follow: follow, trainState: trainState, debugInfo: debugInfo };
 })();

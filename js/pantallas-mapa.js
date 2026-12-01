@@ -295,8 +295,11 @@ function mount3d(stage, svg, lay, tools, reset, view, prev, followBtn) {
         label: info.label, done: info.visited, cur: info.isCur, onGoal: info.onGoal };
     })
   };
+  var sync = true; // Three.js ya estaba: go() corre dentro de renderMapa, antes de show('mapa')
   var go = function () {
     if (!host.isConnected) return; // la pantalla ya se redibujó o cambió
+    // Three.js llegó tarde y el usuario ya dejó el Mapa: no se monta en la pantalla oculta (al volver, renderMapa monta).
+    if (!sync && stage.closest('[hidden]') && currentScreen !== 'mapa') return;
     host.hidden = false;
     var ok = false;
     try {
@@ -320,6 +323,12 @@ function mount3d(stage, svg, lay, tools, reset, view, prev, followBtn) {
       var n = nearestStation(prev.oldLay, prev.c3.x, prev.c3.y);
       var to = n && lay.byId[n.id];
       if (to) Metro3D.centerOn(to.x, to.y, true);
+    } else if (prev && !prev.c3 && prev.view && (prev.view.moved || Metro3D.state().moved)) {
+      // Del 2D al 3D: la cámara guardada del 3D puede ser de otro trazo (se giró el teléfono en 2D); el 3D se centra
+      // donde miraba el 2D (mismas unidades del trazo; si el trazo cambió, en la estación más cercana).
+      var p = prev.view;
+      if (prev.variant !== model.variant) { var q = nearestStation(prev.oldLay, p.x, p.y); p = q && lay.byId[q.id]; }
+      if (p) Metro3D.centerOn(p.x, p.y, true);
     }
   };
   var fail = function () {
@@ -333,6 +342,7 @@ function mount3d(stage, svg, lay, tools, reset, view, prev, followBtn) {
     view.fitGoal();
   };
   Metro3D.load(go, fail);
+  sync = false;
 }
 
 // Botones de la cabecera: acercar, alejar y reencuadrar. Actúan sobre el 3D si está a la vista; si no, sobre el SVG.
@@ -346,9 +356,11 @@ function mapTools(stage, hasGoal) {
     ico, el('span', { class: 'm3-txt', text: 'Reencuadrar' }));
   zin.addEventListener('click', function () { if (on3d()) Metro3D.zoomBy(1.35); else if (mapView2d) mapView2d.zoomBy(1.35); });
   zout.addEventListener('click', function () { if (on3d()) Metro3D.zoomBy(1 / 1.35); else if (mapView2d) mapView2d.zoomBy(1 / 1.35); });
+  // El botón se oculta al reencuadrar (en 2D y en 3D): el foco pasa a «Acercar».
   reset.addEventListener('click', function () {
     if (on3d()) Metro3D.resetView();
-    else if (mapView2d) { mapView2d.fitGoal(); zin.focus({ preventScroll: true }); } // el botón se oculta: el foco pasa a «Acercar»
+    else if (mapView2d) mapView2d.fitGoal();
+    zin.focus({ preventScroll: true });
   });
   var follow = null;
   if (hasGoal) {
@@ -480,7 +492,7 @@ function renderMapa(keep) {
     mapRO.observe(stage);
   }
 
-  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, oldLay: oldLay }, tools.follow);
+  if (use3d) mount3d(stage, svg, lay, tools.box, tools.reset, view, prev && { variant: prev.variant, c3: prev.c3, view: prev.view, oldLay: oldLay }, tools.follow);
   else Metro3D.destroy();
   lineaShown = null; estShown = null;
   // La estación enfocada antes del redibujo conserva el foco (antes de show(), que si no lo mandaría al título).

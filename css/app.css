@@ -494,6 +494,13 @@ html.on-mapa body.has-tabbar { padding-bottom: 0; }
   .map-head .vs-b { min-width: 40px; padding: 0 8px; }
   .map-head .m3-tools { gap: 4px; }
 }
+/* A 320 px no cabe todo: el título «Mapa» se oculta a la vista (sigue en la página para los lectores de pantalla y el
+   foco, como .sr-only) y los botones conservan sus 40 px. */
+@media (max-width: 359px) {
+  #s-mapa .map-head h1 { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .map-head .m3-tools { margin-left: auto; }
+}
 .map-stage { position: relative; flex: none; overflow: hidden; overflow: clip;
   height: calc(100vh - var(--tabbar-h) - var(--map-head-h)); height: calc(100dvh - var(--tabbar-h) - var(--map-head-h));
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }

@@ -82,6 +82,26 @@ test('arrastre de 20 px -> pan acumulado y el click siguiente se cancela', () =>
   assert.equal(click2.defaultPrevented, false);
 });
 
+test('tras un arrastre, un click de teclado (detail 0) no se cancela', () => {
+  var host = fakeHost(), r = recorder();
+  MapGestures.bind(host, r);
+  fire(host, 'pointerdown', ptr(1, 100, 100, { pointerType: 'touch' }));
+  fire(host, 'pointermove', ptr(1, 120, 100, { pointerType: 'touch' }));
+  fire(host, 'pointerup', ptr(1, 120, 100, { pointerType: 'touch' }));
+  // Un arrastre táctil no deja clic; Enter sobre una estación sí lo da, con detail 0.
+  assert.equal(fire(host, 'click', { detail: 0 }).defaultPrevented, false);
+});
+
+test('tras un arrastre táctil sin clic, la marca se limpia en el tick siguiente', async () => {
+  var host = fakeHost(), r = recorder();
+  MapGestures.bind(host, r);
+  fire(host, 'pointerdown', ptr(1, 100, 100, { pointerType: 'touch' }));
+  fire(host, 'pointermove', ptr(1, 120, 100, { pointerType: 'touch' }));
+  fire(host, 'pointerup', ptr(1, 120, 100, { pointerType: 'touch' }));
+  await new Promise(function (res) { setTimeout(res, 0); });
+  assert.equal(fire(host, 'click', { detail: 1 }).defaultPrevented, false);
+});
+
 test('movimiento de 3 px -> sin pan y el click pasa', () => {
   var host = fakeHost(), r = recorder();
   MapGestures.bind(host, r);

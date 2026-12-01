@@ -100,7 +100,11 @@ var MapGestures = (function () {
       try { host.releasePointerCapture(e.pointerId); } catch (er) { /* sin captura */ }
       if (order.length === 1 && pinching) restart();
       else if (order.length >= 2) pinch = two();
-      else if (!order.length) { st = null; pinch = null; pinching = false; }
+      else if (!order.length) {
+        st = null; pinch = null; pinching = false;
+        // Un arrastre táctil no deja clic: la marca se limpia tras el clic que el ratón sí manda (en la misma tarea).
+        if (dragged) setTimeout(function () { if (!order.length) dragged = false; }, 0);
+      }
     }
 
     function onWheel(e) {
@@ -114,9 +118,10 @@ var MapGestures = (function () {
       h.zoom(1.6, q.x, q.y);
     }
 
-    // El clic que sigue a un arrastre no abre nada; se cancela en captura y la marca se limpia.
+    // El clic que sigue a un arrastre no abre nada; se cancela en captura y la marca se limpia. Un clic de teclado
+    // (Enter o Espacio en una estación: detail 0) nunca se cancela.
     function onClick(e) {
-      if (!dragged) return;
+      if (!dragged || e.detail === 0) return;
       dragged = false;
       e.preventDefault();
       e.stopPropagation();
