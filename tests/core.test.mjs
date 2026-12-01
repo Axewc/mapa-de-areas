@@ -11,7 +11,7 @@ const {
   buildSession, enqueueRepeat, describeSession, nextDue,
   recordAnswer, finishSession, setGoal, totalXp, level, weekKey, streak, mergeState,
   applyShortcut, sessionTail, segmentOffsets, lineasFor,
-  mapLabelLines, mapMarkerW, mapLayout, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent
+  mapLabelLines, mapMarkerW, mapLayout, mapVariantFor, lineBox, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent
 } = require('../js/core.js');
 const { LINEAS } = require('../js/data-lineas.js');
 const { ESTACIONES } = require('../js/data-estaciones.js');
@@ -862,4 +862,33 @@ test('validQuiz rechaza otra versión, t no finito y formas que no son intento',
   assert.equal(validQuiz([ok8()], Q8), false);
   assert.equal(validQuiz(ok8(), null), false);
   assert.equal(validQuiz(ok8(), SETS[2]), false, 'set de 10 preguntas');
+});
+
+test('mapLayout: variante h usa mapH/bendsH/badgeH y ancho 760; sin variante es v', () => {
+  const STx = { a: { name: 'A' }, b: { name: 'B' } };
+  const lines = [{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [10, 10], b: [20, 20] }, mapH: { a: [50, 60], b: [150, 60] }, badge: [5, 5], badgeH: [30, 30] }];
+  const h = mapLayout(lines, STx, 'h');
+  assert.equal(h.variant, 'h');
+  assert.equal(h.width, 760);
+  assert.equal(h.byId.a.x, 50);
+  assert.equal(h.byId.b.y, 60);
+  assert.equal(h.badges[0].x, 30);
+  const v = mapLayout(lines, STx, 'v'), d = mapLayout(lines, STx);
+  assert.equal(v.variant, 'v');
+  assert.equal(v.width, MAP_GEO.width);
+  assert.equal(d.variant, 'v');
+  assert.deepEqual({ ...d, variant: 0 }, { ...v, variant: 0 });
+});
+
+test('mapVariantFor: horizontal solo si es más ancho que alto', () => {
+  assert.equal(mapVariantFor(844, 390), 'h');
+  assert.equal(mapVariantFor(390, 844), 'v');
+  assert.equal(mapVariantFor(500, 500), 'v');
+});
+
+test('lineBox: caja de tramos y estaciones de la línea, con margen; null si no existe', () => {
+  const STx = { a: { name: 'A' }, b: { name: 'B' } };
+  const lay = mapLayout([{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [40, 40], b: [100, 40] } }], STx);
+  assert.deepEqual(lineBox(lay, 'p', 10), { x0: 23, y0: 23, x1: 117, y1: 57 });
+  assert.equal(lineBox(lay, 'no-existe', 0), null);
 });
