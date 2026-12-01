@@ -187,8 +187,9 @@ async function visualPass(browser, viewport, colorScheme) {
   assert.ok(ring.every((c) => c !== 'none'), 'aro de foco visible: ' + ring.join(' / '));
   if (SHOTS) {
     const r = await page.locator('#s-mapa [data-station=sql]').boundingBox();
-    await page.screenshot({ path: path.join(SHOTS, tag + '-mapa-foco.png'), clip: { x: Math.max(0, r.x - 120), y: r.y - 120, width: 300, height: 260 }, animations: 'disabled' });
+    await page.screenshot({ path: path.join(SHOTS, tag + '-mapa-foco.png'), clip: { x: Math.max(0, r.x - 120), y: Math.max(0, r.y - 120), width: 300, height: 260 }, animations: 'disabled' });
   }
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=edar-dev-jr]');
   await page.waitForSelector('#s-linea:not([hidden])');
   await check('linea');
@@ -277,6 +278,35 @@ async function visualPass(browser, viewport, colorScheme) {
   await ctxT.close();
 }
 
+// Mapa a pantalla completa en teléfono a lo alto y a lo ancho y en escritorio: encuadre de la meta, todo el trazo y el
+// panel abierto. Sin scroll en ningún sentido, etiquetas sin encimarse y el trazo que toca según el escenario.
+const MAPA_VIEWPORTS = [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 900 }];
+async function mapaVisual(browser, viewport, colorScheme) {
+  const tag = viewport.width + 'x' + viewport.height + '-' + colorScheme;
+  const ctx = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
+  const { page, errors } = await openHome(ctx, { local: JSON.stringify(progressState()) });
+  await page.click('#tabbar [data-tab=mapa]');
+  await page.waitForFunction(() => window.MapStage && MapStage.ready && !document.getElementById('s-mapa').hidden);
+  const shoot = async (name) => {
+    const m = await page.evaluate(() => ({ h: document.documentElement.scrollWidth <= window.innerWidth, v: document.scrollingElement.scrollHeight <= window.innerHeight + 1 }));
+    assert.ok(m.h, 'scroll horizontal en ' + name + ' (' + tag + ')');
+    assert.ok(m.v, 'scroll vertical en ' + name + ' (' + tag + ')');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mapa-' + tag + '-' + name + '.png'), animations: 'disabled' });
+  };
+  const want = viewport.width > viewport.height ? 'h' : 'v';
+  assert.equal(await page.evaluate(() => MapStage.variant), want, 'trazo ' + want + ' (' + tag + ')');
+  await shoot('meta');
+  assert.deepEqual(await mapLabelProblems(page), [], 'etiquetas del mapa (' + tag + ')');
+  await page.evaluate(() => MapStage.fitAll());
+  await shoot('todo');
+  await page.evaluate(() => MapStage.fitGoal());
+  await openSheet(page);
+  await page.waitForTimeout(300);
+  await shoot('panel');
+  assert.deepEqual(errors, [], 'errores de JS en el Mapa (' + tag + ')');
+  await ctx.close();
+}
+
 // Línea en miniatura de Hoy: con cada una de las líneas como meta, a 320, 360 y 390 px, ninguna etiqueta se corta
 // (ni en ancho ni con «…» por exceso de renglones), ninguna palabra se parte a media palabra, ninguna se encima con otra
 // y la página no se desborda.
@@ -331,8 +361,12 @@ async function miniLineScenarios(browser, setStep) {
 // estación ni con un tramo, y que la estimación de core.js (mapLayout) sea holgada respecto a lo dibujado.
 async function mapLabelProblems(page) {
   return page.evaluate(() => {
+    // Mide el dibujo completo en unidades del mapa (getBBox no depende del encuadre), a escala natural: la medida del texto
+    // varía alrededor de 1 unidad con la escala de pantalla (redondeo de la letra) y la estimación de core.js es para 12 px.
     const svg = document.querySelector('#s-mapa svg.metro');
-    const lay = mapLayout(LINEAS, ESTACIONES);
+    const lay = mapLayout(LINEAS, ESTACIONES, MapStage.variant);
+    const vb0 = svg.getAttribute('viewBox');
+    svg.setAttribute('viewBox', '0 0 ' + svg.clientWidth + ' ' + svg.clientHeight);
     const out = [];
     const boxes = [];
     svg.querySelectorAll('[data-station]').forEach((g) => {
@@ -341,7 +375,7 @@ async function mapLabelProblems(page) {
       const b = { x0: t.x, x1: t.x + t.width, y0: t.y, y1: t.y + t.height, id };
       const est = lay.byId[id].label.box;
       if (b.x0 < est.x0 - 1 || b.x1 > est.x1 + 1) out.push('estimación corta: ' + id + ' ' + JSON.stringify([b.x0, b.x1, est.x0, est.x1]));
-      if (b.x0 < 0 || b.x1 > 360) out.push('etiqueta fuera del lienzo: ' + id);
+      if (b.x0 < 0 || b.x1 > lay.width) out.push('etiqueta fuera del lienzo: ' + id);
       boxes.push(b);
     });
     svg.querySelectorAll('[data-badge]').forEach((g) => {
@@ -349,7 +383,7 @@ async function mapLabelProblems(page) {
       const r = g.querySelector('rect').getBBox(), t = g.querySelector('text').getBBox();
       // El texto de la insignia cabe en su rectángulo, con 2 de aire a los lados.
       if (t.x < r.x + 2 || t.x + t.width > r.x + r.width - 2 || t.y < r.y - 1 || t.y + t.height > r.y + r.height + 1) out.push('texto fuera de la insignia: ' + lid);
-      if (r.x < 0 || r.x + r.width > 360) out.push('insignia fuera del lienzo: ' + lid);
+      if (r.x < 0 || r.x + r.width > lay.width) out.push('insignia fuera del lienzo: ' + lid);
       boxes.push({ x0: r.x, x1: r.x + r.width, y0: r.y, y1: r.y + r.height, id: 'insignia ' + lid });
     });
     const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -362,6 +396,7 @@ async function mapLabelProblems(page) {
         if (lay.paths[lid].some((sg) => coreSegHitsBox(sg, boxes[i], 3.5))) out.push('etiqueta sobre línea: ' + boxes[i].id + ' / ' + lid);
       });
     }
+    svg.setAttribute('viewBox', vb0);
     return out;
   });
 }
@@ -375,6 +410,15 @@ async function shortcutAnswer(page, id, rights) {
   }
 }
 
+// Abre el panel «Líneas y leyenda» del Mapa (la lista de líneas vive ahí).
+async function openSheet(page) {
+  await page.waitForSelector('#s-mapa .sheet-toggle');
+  if (await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded') !== 'true') await page.click('#s-mapa .sheet-toggle');
+  await page.waitForSelector('#s-mapa .sheet-body:not([hidden])');
+}
+
+const mapViewBox = (page) => page.evaluate(() => document.querySelector('#s-mapa svg.metro').getAttribute('viewBox').split(/[ ,]+/).map(Number));
+
 async function mapaScenarios(browser, setStep) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const { page, errors } = await openHome(ctx, { clock: '2026-11-11T12:00:00', local: JSON.stringify({ v: 2, goal: 'edar-dev-jr', goalT: 1, items: {}, days: {} }) });
@@ -383,7 +427,8 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForSelector('#s-mapa:not([hidden]) svg');
   assert.equal(await page.locator('#s-mapa svg [data-station]').count(), 38);
   assert.equal(await page.locator('#s-mapa .line-list [data-line]').count(), 12);
-  assert.match(await page.getAttribute('#s-mapa svg', 'viewBox'), /^0 0 360 \d+$/);
+  await page.waitForFunction(() => window.MapStage && MapStage.ready, null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => MapStage.variant), 'v', 'trazo vertical en un teléfono a lo alto');
   assert.equal(await page.getAttribute('#s-mapa svg', 'role'), 'group');
   assert.equal(await page.locator('#s-mapa svg polyline.trk').count(), 12);
   assert.equal(await page.getAttribute('#s-mapa [data-station=sql]', 'role'), 'link');
@@ -392,16 +437,105 @@ async function mapaScenarios(browser, setStep) {
   // Insignias «L#» al inicio de cada línea, ocultas para lectores de pantalla.
   assert.deepEqual(await page.locator('#s-mapa svg [data-badge] text').allTextContents(), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12']);
   assert.equal(await page.getAttribute('#s-mapa svg g.badges', 'aria-hidden'), 'true');
-  const badgeFs = await page.evaluate(() => {
+  // Tamaño real de la letra (insignias y etiquetas) en el encuadre de inicio, con la escala del viewBox.
+  const fonts = await page.evaluate(() => {
     const svg = document.querySelector('#s-mapa svg.metro');
-    return svg.getBoundingClientRect().width / 360 * parseFloat(getComputedStyle(svg.querySelector('[data-badge] text')).fontSize);
+    const k = svg.getScreenCTM().a;
+    return { badge: k * parseFloat(getComputedStyle(svg.querySelector('[data-badge] text')).fontSize),
+      label: k * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize) };
   });
-  assert.ok(badgeFs >= 10, 'letra de insignia de ' + badgeFs + ' px');
+  assert.ok(fonts.badge >= 10, 'letra de insignia de ' + fonts.badge + ' px');
+  // Tamaño real de la letra de las etiquetas a 390 px: al menos 11 px.
+  assert.ok(fonts.label >= 11, 'letra de etiqueta de ' + fonts.label + ' px');
+
+  setStep('mapa a pantalla completa: escenario, encuadre y gestos');
+  const fill = await page.evaluate(() => {
+    const s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+    return { bottom: s.bottom, bar: document.getElementById('tabbar').getBoundingClientRect().top,
+      sh: document.scrollingElement.scrollHeight, ih: window.innerHeight };
+  });
+  assert.ok(fill.bottom <= fill.bar + 1 && fill.bottom >= fill.bar - 1, 'el escenario llega a la barra: ' + JSON.stringify(fill));
+  assert.ok(fill.sh <= fill.ih + 1, 'sin scroll vertical en el Mapa: ' + JSON.stringify(fill));
+  // Encuadre de inicio: la caja de la línea meta (más margen) cabe y el mapa está acercado.
+  const home = await mapViewBox(page);
+  const goalBox = await page.evaluate(() => lineBox(mapLayout(LINEAS, ESTACIONES, 'v'), 'edar-dev-jr', 40));
+  assert.ok(home[0] <= goalBox.x0 + 0.5 && home[1] <= goalBox.y0 + 0.5 && home[0] + home[2] >= goalBox.x1 - 0.5 && home[1] + home[3] >= goalBox.y1 - 0.5, 'la meta cabe: ' + home + ' / ' + JSON.stringify(goalBox));
+  assert.ok(home[2] < 360, 'encuadre de la meta, no todo el trazo: ' + home);
+  const stageBox = await page.locator('#s-mapa .map-stage').boundingBox();
+  const mid = { x: stageBox.x + stageBox.width / 2, y: stageBox.y + stageBox.height / 2 };
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.down();
+  await page.mouse.move(mid.x + 80, mid.y, { steps: 8 });
+  await page.mouse.up();
+  const dragged = await mapViewBox(page);
+  assert.ok(dragged[0] < home[0] - 1, 'arrastrar a la derecha mueve el mapa: ' + home + ' → ' + dragged);
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'la página no se desplaza');
+  assert.equal(await page.isVisible('#s-mapa'), true, 'el arrastre no abre una estación');
+  await page.mouse.move(mid.x, mid.y);
+  await page.mouse.wheel(0, -300);
+  await page.waitForFunction((w) => +document.querySelector('#s-mapa svg.metro').getAttribute('viewBox').split(' ')[2] < w, dragged[2], { timeout: 3000 });
+  await page.focus('#s-mapa .map-stage');
+  const beforeKey = await mapViewBox(page);
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual((await mapViewBox(page))[0], beforeKey[0], 'la flecha mueve el mapa');
+  await page.keyboard.press('0');
+  const back = await mapViewBox(page);
+  assert.ok(back.every((v, i) => Math.abs(v - home[i]) < 0.5), '0 vuelve al encuadre de la meta: ' + back + ' / ' + home);
+
+  setStep('mapa: panel «Líneas y leyenda»');
+  assert.equal(await page.textContent('#s-mapa .sheet-toggle'), 'Líneas y leyenda');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'false');
+  const ctl = await page.getAttribute('#s-mapa .sheet-toggle', 'aria-controls');
+  assert.equal(await page.evaluate((id) => document.getElementById(id).classList.contains('sheet-body'), ctl), true, 'aria-controls apunta al contenido');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), false);
+  const shut = await page.locator('#s-mapa .map-sheet').boundingBox();
+  assert.ok(Math.abs(shut.height - 56) <= 1, 'panel recogido de 56 px: ' + shut.height);
+  await page.click('#s-mapa .sheet-toggle');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'true');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), true);
+  assert.equal(await page.locator('#s-mapa .sheet-body .line-list [data-line]').count(), 12);
+  assert.equal(await page.locator('#s-mapa .sheet-body .map-key').count(), 1);
+  await page.waitForFunction(() => {
+    const p = document.querySelector('#s-mapa .map-sheet').getBoundingClientRect().height;
+    const s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect().height;
+    return Math.abs(p - s / 2) <= 2;
+  }, null, { timeout: 3000 });
+  // La rueda sobre el panel desplaza la lista y no llega al mapa.
+  const vbSheet = await mapViewBox(page);
+  const body = await page.locator('#s-mapa .sheet-body').boundingBox();
+  await page.mouse.move(body.x + body.width / 2, body.y + body.height / 2);
+  await page.mouse.wheel(0, 200);
+  await page.waitForFunction(() => document.querySelector('#s-mapa .sheet-body').scrollTop > 0, null, { timeout: 3000 });
+  assert.deepEqual(await mapViewBox(page), vbSheet, 'la rueda sobre el panel no mueve el mapa');
+  await page.click('#s-mapa .sheet-toggle');
+  assert.equal(await page.getAttribute('#s-mapa .sheet-toggle', 'aria-expanded'), 'false');
+  assert.equal(await page.isVisible('#s-mapa .sheet-body'), false);
+
+  setStep('mapa: al girar el teléfono cambia al trazo horizontal y conserva el foco');
+  await page.focus('#s-mapa [data-station=sql]');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForFunction(() => MapStage.variant === 'h' && MapStage.ready, null, { timeout: 5000 });
+  const turned = await page.evaluate(() => {
+    const a = document.activeElement, s = document.querySelector('#s-mapa .map-stage').getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    return { id: a.getAttribute('data-station'), inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom,
+      cx: +a.querySelector('circle.hit').getAttribute('cx'), want: mapLayout(LINEAS, ESTACIONES, 'h').byId.sql.x,
+      sh: document.scrollingElement.scrollHeight, ih: window.innerHeight };
+  });
+  assert.equal(turned.id, 'sql', 'la estación enfocada conserva el foco');
+  assert.ok(turned.inside, 'y queda dentro del escenario');
+  assert.equal(turned.cx, turned.want, 'el SVG dibuja el trazo horizontal (760 de ancho)');
+  assert.ok(turned.sh <= turned.ih + 1, 'sin scroll vertical a 844×390');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => MapStage.variant === 'v' && MapStage.ready, null, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-station')), 'sql', 'el foco vuelve con el giro');
+
   // Las insignias no roban toques: en cada punto del área táctil (radio 22) de una estación que cae dentro
-  // de una insignia, el elemento que recibe el toque es esa estación.
+  // de una insignia, el elemento que recibe el toque es esa estación. Se mide con todo el trazo a la vista.
   const stolen = await page.evaluate(() => {
+    MapStage.fitAll();
     const svg = document.querySelector('#s-mapa svg.metro');
-    const lay = mapLayout(LINEAS, ESTACIONES);
+    const lay = mapLayout(LINEAS, ESTACIONES, MapStage.variant);
     const out = [];
     let checked = 0;
     lay.nodes.forEach((n) => {
@@ -428,12 +562,7 @@ async function mapaScenarios(browser, setStep) {
   assert.match(await page.textContent('#s-mapa .line-list [data-line=safe-soc]'), /L5[^]*Analista SOC[^]*SAFE[^]*0% listo/);
   assert.ok(await page.evaluate(noHScroll), 'sin scroll horizontal en el mapa');
   assert.deepEqual(await mapLabelProblems(page), [], 'etiquetas del mapa');
-  // Tamaño real de la letra de las etiquetas a 390 px: al menos 11 px.
-  const fs = await page.evaluate(() => {
-    const svg = document.querySelector('#s-mapa svg.metro');
-    return svg.getBoundingClientRect().width / 360 * parseFloat(getComputedStyle(svg.querySelector('[data-station] text')).fontSize);
-  });
-  assert.ok(fs >= 11, 'letra de etiqueta de ' + fs + ' px');
+  await page.evaluate(() => MapStage.fitGoal());
 
   setStep('estaciones con teclado');
   // Teclado: las estaciones se alcanzan con Tab y se abren con Enter o Espacio.
@@ -492,6 +621,7 @@ async function mapaScenarios(browser, setStep) {
   setStep('atajo con un error');
   await page.click('#s-estacion .topnav button');
   await page.waitForSelector('#s-mapa:not([hidden])');
+  await page.focus('#s-mapa [data-station=redes]'); // fuera del encuadre de la meta: el foco lo trae a la vista
   await page.click('#s-mapa [data-station=redes]');
   await page.waitForSelector('#s-estacion .shortcut');
   await shortcutAnswer(page, 'redes', [true, false]);
@@ -515,6 +645,7 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForSelector('#s-hoy:not([hidden])');
   // Desde el mapa, «Volver» regresa al mapa.
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=sears-datos-jr]');
   await page.waitForSelector('#s-linea:not([hidden])');
   assert.equal(await page.textContent('#s-linea .topnav button'), '← Mapa');
@@ -523,6 +654,7 @@ async function mapaScenarios(browser, setStep) {
 
   setStep('línea: elegir como meta');
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=safe-soc]');
   await page.waitForSelector('#s-linea:not([hidden])');
   const ficha = await page.textContent('#s-linea');
@@ -543,6 +675,7 @@ async function mapaScenarios(browser, setStep) {
   await page.waitForFunction(() => /Meta cambiada a Analista SOC/.test(document.getElementById('notices').textContent));
   assert.equal((await localState(page)).goal, 'safe-soc');
   await page.click('#tabbar [data-tab=mapa]');
+  await openSheet(page);
   await page.click('#s-mapa .line-list [data-line=safe-soc]');
   await page.waitForSelector('#s-linea:not([hidden])');
   assert.equal(await page.isDisabled('#s-linea button:has-text("Es tu meta")'), true);
@@ -1743,7 +1876,7 @@ async function mapa3dScenarios(browser, setStep) {
     });
     assert.ok(inside, 'todas las estaciones caen dentro del lienzo');
     await page.waitForTimeout(1500); // termina la entrada (las vías se dibujan)
-    if (SHOTS) await page.locator('#s-mapa .metro-wrap').screenshot({ path: path.join(SHOTS, width + '-' + cs + '-mapa-3d.png') });
+    if (SHOTS) await page.locator('#s-mapa .map-stage').screenshot({ path: path.join(SHOTS, width + '-' + cs + '-mapa-3d.png') });
 
     setStep('mapa 3D: teclado y clic abren estaciones');
     await page.focus('#s-mapa .m3-labels [data-station=git]');
@@ -1975,6 +2108,7 @@ async function entradaScenarios(browser, setStep) {
   await t.page.waitForSelector('#s-hoy:not([hidden])');
   await t.page.click('#tabbar [data-tab=mapa]');
   await t.page.waitForSelector('#s-mapa:not([hidden])');
+  await openSheet(t.page);
   await t.page.click('#s-mapa .line-list [data-line=edar-dev-jr]');
   await t.page.waitForSelector('#s-linea:not([hidden])');
   await t.page.click('#s-linea .st-rows [data-station=git]');
@@ -2034,10 +2168,12 @@ async function main() {
     if (process.env.E2E_ONLY === 'cdn') { await cdnScenarios(browser, (t) => { step = t; }); console.log('e2e (solo cdn): OK'); return; }
     if (process.env.E2E_ONLY === 'shared') { await sharedStateScenarios(browser, (t) => { step = t; }); console.log('e2e (solo shared): OK'); return; }
     if (process.env.E2E_ONLY === 'entrada') { await entradaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo entrada): OK'); return; }
+    if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
       for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
+      for (const vp of MAPA_VIEWPORTS) for (const cs of ['light', 'dark']) { step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs; await mapaVisual(browser, vp, cs); }
       console.log('e2e (solo visual): OK'); return;
     }
     step = 'primera visita sin cuenta: entrada y elegir meta';
@@ -2536,6 +2672,12 @@ async function main() {
       for (const cs of ['light', 'dark']) {
         step = 'revisión visual ' + vp.width + ' px, tema ' + cs;
         await visualPass(browser, vp, cs);
+      }
+    }
+    for (const vp of MAPA_VIEWPORTS) {
+      for (const cs of ['light', 'dark']) {
+        step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs;
+        await mapaVisual(browser, vp, cs);
       }
     }
     await cdnScenarios(browser, (t) => { step = t; });

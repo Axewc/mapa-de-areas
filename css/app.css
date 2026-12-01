@@ -477,6 +477,39 @@ table.prog th.num { text-align: right; }
 button.lrow { width: 100%; background: none; border: 0; padding: 4px 0; text-align: left; border-radius: 8px; }
 button.lrow:hover .lrow-t b { text-decoration: underline; text-underline-offset: 3px; }
 
+/* Mapa a pantalla completa: cabecera compacta, escenario (SVG o 3D) hasta la barra inferior y, encima del pie del
+   escenario, el panel «Líneas y leyenda». La sección es fija, así que la página no se desplaza en esta pantalla. */
+:root { --tabbar-h: calc(70px + env(safe-area-inset-bottom)); --map-head-h: 56px; }
+html.on-mapa body.has-tabbar { padding-bottom: 0; }
+#s-mapa.map-full { position: fixed; z-index: 1; top: 0; left: 0; right: 0; gap: 0;
+  height: calc(100vh - var(--tabbar-h)); height: calc(100dvh - var(--tabbar-h)); }
+.map-head { flex: none; height: var(--map-head-h); display: flex; align-items: center; gap: 10px;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+#s-mapa .map-head h1 { font-size: 1.5rem; margin-right: auto; }
+.map-head .view-switch { align-self: center; }
+@media (max-width: 359px) {
+  .map-head { gap: 6px; }
+  #s-mapa .map-head h1 { font-size: 1.3rem; }
+  .map-head .vs-b { min-width: 40px; padding: 0 8px; }
+}
+.map-stage { position: relative; flex: none; overflow: hidden; overflow: clip;
+  height: calc(100vh - var(--tabbar-h) - var(--map-head-h)); height: calc(100dvh - var(--tabbar-h) - var(--map-head-h));
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.map-stage[role="group"] { cursor: grab; }
+.map-stage[role="group"]:active { cursor: grabbing; }
+.map-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.map-sheet { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 560px; height: 56px;
+  display: flex; flex-direction: column; background: var(--panel); border: 1.5px solid var(--line); border-bottom: 0;
+  border-radius: 16px 16px 0 0; box-shadow: 0 -4px 14px rgb(0 0 0 / 0.08); }
+.map-sheet.open { height: calc((100% - var(--map-head-h)) * 0.5); }
+.sheet-toggle { flex: none; width: 100%; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 7px; padding: 0; background: none; border: 0; border-radius: 16px 16px 0 0; color: var(--ink); font: 600 0.95rem/1 var(--f-body); cursor: pointer; }
+.sheet-toggle:focus-visible { outline-offset: -4px; }
+.sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: 0.6; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 16px;
+  display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: no-preference) { .map-sheet { transition: height 0.22s ease-out; } }
+
 /* Mapa: líneas de color, estaciones y etiquetas con contorno de papel */
 .map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; white-space: pre; }
 .k-dot, .k-pill, .k-cur { display: inline-block; flex: none; vertical-align: middle; }
@@ -484,8 +517,7 @@ button.lrow:hover .lrow-t b { text-decoration: underline; text-underline-offset:
 .k-dot.done { background: var(--ink); }
 .k-pill { width: 22px; height: 13px; border-radius: 999px; border: 2.5px solid var(--ink); background: var(--panel); }
 .k-cur { width: 14px; height: 14px; border-radius: 50%; background: var(--mark); border: 3px solid var(--ink); }
-.metro-wrap { margin-inline: -4px; }
-.metro { display: block; width: 100%; max-width: 440px; height: auto; margin-inline: auto; overflow: visible; }
+.metro { display: block; width: 100%; height: 100%; overflow: hidden; }
 .metro .trk { fill: none; stroke: var(--lc); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
 .metro .trk.goal { opacity: 1; }
 .metro .st { cursor: pointer; outline: none; }
@@ -512,8 +544,7 @@ button.lrow:hover .lrow-t b { text-decoration: underline; text-underline-offset:
   paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
 .metro .cur .lab { font-weight: 700; }
 /* Mapa en 3D (js/mapa-3d.js): lienzo WebGL decorativo y, encima, un botón por estación donde cae en pantalla. */
-.metro-wrap.is-3d { position: relative; margin-inline: -8px; }
-.metro-3d { position: relative; width: 100%; max-width: 480px; margin-inline: auto; overflow: hidden; border-radius: 18px;
+.metro-3d { position: absolute; inset: 0; overflow: hidden;
   touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: grab; }
 .metro-3d:active { cursor: grabbing; }
 .m3-canvas { position: absolute; inset: 0; display: block; }
@@ -543,10 +574,15 @@ button.lrow:hover .lrow-t b { text-decoration: underline; text-underline-offset:
 .m3-badge { position: absolute; left: 0; top: 0; font-family: var(--f-mono); font-size: 10.5px; font-weight: 600; color: var(--ink);
   background: var(--panel); border: 2.5px solid var(--lc); border-radius: 999px; padding: 0 5px; line-height: 13px; will-change: transform;
   box-shadow: 0 2px 4px rgb(0 0 0 / 0.12); }
-.m3-tools { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; max-width: 480px; margin-inline: auto; }
+.m3-tools { display: flex; justify-content: flex-end; gap: 6px; }
 .m3-tools[hidden] { display: none; }
 .m3-tool { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel);
-  color: var(--ink); font: 600 1.05rem/1 var(--f-body); box-shadow: 0 2px 6px rgb(0 0 0 / 0.12); }
+  color: var(--ink); font: 600 1.05rem/1 var(--f-body); display: inline-flex; align-items: center; justify-content: center; }
+/* «Reencuadrar»: en pantallas angostas, solo el icono (el nombre accesible sigue siendo «Reencuadrar»). */
+.m3-ico { display: none; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (max-width: 419px) { .m3-reset { padding: 0; } .m3-reset .m3-ico { display: block; } .m3-reset .m3-txt { display: none; } }
 .m3-tool:hover { border-color: var(--ink); }
 .m3-reset { font-size: 0.85rem; }
 .view-switch { display: inline-flex; align-self: flex-start; border: 1.5px solid var(--line); border-radius: 999px; padding: 3px; background: var(--panel); gap: 2px; }
