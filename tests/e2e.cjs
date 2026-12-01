@@ -1886,6 +1886,14 @@ async function stationAt(page, id) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
+// Distancia de un punto { x, y } al borde más cercano de un rectángulo { x, y, width, height } (0 si cae dentro), y si dos
+// rectángulos se enciman.
+function rectDist(r, p) {
+  const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.width)), dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.height));
+  return Math.hypot(dx, dy);
+}
+function rectsHit(a, b) { return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height; }
+
 // Estado del encuadre 3D (se corre en la página): estaciones dentro de la parte visible del lienzo (arriba de la franja
 // del panel), las de la meta fuera, etiquetas visibles de menos de 12 px y botones de menos de 44 px.
 function m3Frame() {
@@ -2134,9 +2142,9 @@ async function mapa3dScenarios(browser, setStep) {
     await fol.click();
     assert.equal(await fol.getAttribute('aria-pressed'), 'true');
     await g.page.waitForTimeout(1200);
-    const sf = await g.page.evaluate(() => Metro3D.state());
+    // Cámara y tren leídos en el mismo momento (entre dos cuadros), así no importa si el tren sigue andando.
+    const { sf, lead } = await g.page.evaluate(() => ({ sf: Metro3D.state(), lead: Metro3D.trainState().lead }));
     assert.ok(sf.zoom >= 2.2 - 1e-6, 'al seguir, zoom de 2.2 o más: ' + sf.zoom);
-    const lead = await g.page.evaluate(() => Metro3D.trainState().lead);
     assert.ok(Math.hypot(sf.x - lead.x, sf.y - lead.y) < 1, 'la cámara mira al tren');
     const bx = await g.page.locator('#s-mapa .metro-3d').boundingBox();
     await g.page.mouse.move(bx.x + 30, bx.y + 60);
@@ -2164,8 +2172,10 @@ async function mapa3dScenarios(browser, setStep) {
     const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
     assert.ok(tb && await g.page.isVisible('#s-mapa .m3-train-tag'), 'el cartel se ve con movimiento reducido');
     const at = await stationAt(g.page, 'datos');
-    const d = Math.hypot(tb.x + tb.width / 2 - at.x, tb.y + tb.height - at.y);
-    assert.ok(d <= 40, 'el cartel queda a 40 px o menos de la estación actual: ' + d.toFixed(1));
+    const d = rectDist(tb, at);
+    assert.ok(d <= 40, 'el cartel queda a 40 px o menos de la estación actual (borde más cercano): ' + d.toFixed(1));
+    const lab = await g.page.locator('#s-mapa .m3-st.cur .m3-t').boundingBox();
+    assert.ok(!rectsHit(tb, lab), 'el cartel no tapa el nombre de la estación actual: ' + JSON.stringify(tb) + ' / ' + JSON.stringify(lab));
     const ts = await g.page.evaluate(() => Metro3D.trainState());
     assert.ok(ts.stopped, 'quieto en la parada');
     if (SHOTS) await g.page.locator('#s-mapa .map-stage').screenshot({ path: path.join(SHOTS, 'tren-390-' + cs + '-quieto.png') });
@@ -2185,7 +2195,7 @@ async function mapa3dScenarios(browser, setStep) {
     const last = LINEAS.find((l) => l.id === 'edar-dev-jr').stations.slice(-1)[0];
     const tb = await g.page.locator('#s-mapa .m3-train-tag').boundingBox();
     const at = await stationAt(g.page, last);
-    assert.ok(Math.hypot(tb.x + tb.width / 2 - at.x, tb.y + tb.height - at.y) <= 40, 'el tren para en la última estación');
+    assert.ok(rectDist(tb, at) <= 40, 'el tren para en la última estación: ' + rectDist(tb, at).toFixed(1));
     assert.deepEqual(g.errors, []);
     await c7.close();
   }

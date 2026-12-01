@@ -313,9 +313,11 @@ var Metro3D = (function () {
   function buildTrain(m) {
     var md = m.model, trk = m.tracks[md.goal];
     var mat = function (c, extra) {
-      return track(m, new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, transparent: true, opacity: 1 }, extra || {})));
+      return track(m, new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, transparent: false, opacity: 1 }, extra || {})));
     };
-    var M = m.trainMats = { ink: mat(0x16201e), mark: mat(0xffe27a), line: mat(0x888888), light: mat(0xffffff, { emissive: 0xfff2b0, emissiveIntensity: 0.8 }) };
+    // Las ventanas, encendidas: brillan un poco con su propio color (--mark × 0.35).
+    var M = m.trainMats = { ink: mat(0x16201e), mark: mat(0xffe27a), line: mat(0x888888), win: mat(0xffe27a, { emissive: 0x59502b }),
+      light: mat(0xffffff, { emissive: 0xfff2b0, emissiveIntensity: 0.8 }) };
     var mesh = function (g, mt, shadow) { var o = new THREE.Mesh(track(m, g), mt); o.castShadow = !!shadow; return o; };
     var cars = [];
     for (var k = 0; k < CARS; k++) {
@@ -338,7 +340,7 @@ var Metro3D = (function () {
         car.add(mesh(slab(roundedRect(CAR_L, CAR_W), CAR_H - 3, 0, 0), M.ink, true));
         car.add(mesh(slab(roundedRect(CAR_L - 0.6, CAR_W - 0.6), 3, CAR_H - 3, 0), M.line, true));
         for (var wi = 0; wi < 4; wi++) {
-          var win = mesh(new THREE.BoxGeometry(3.6, 0.5, CAR_W - 4.5), M.mark);
+          var win = mesh(new THREE.BoxGeometry(3.6, 0.5, CAR_W - 4.5), M.win);
           win.position.set(-7.5 + wi * 5, CAR_H + 0.2, 0);
           car.add(win);
         }
@@ -361,8 +363,8 @@ var Metro3D = (function () {
     // La cabina para con la punta en el borde de la estación, sin taparla (salvo en la primera: no hay vía antes).
     var half = node ? Math.max(node.w, 16) / 2 : 0;
     stopU = Math.max(Math.min(0.01, stopU), stopU - (CAR_L / 2 + half) / trk.len);
-    m.train = { cars: cars, gap: (CAR_L + CAR_GAP) / trk.len, stopU: stopU, u: stopU, alpha: 1, visible: false, stopped: false,
-      t0: null, lead: new THREE.Vector3(), top: new THREE.Vector3() };
+    m.train = { labelSide: node ? node.side : null, cars: cars, gap: (CAR_L + CAR_GAP) / trk.len, stopU: stopU, u: stopU, alpha: 1, visible: false, stopped: false,
+      t0: null, lead: new THREE.Vector3() };
   }
 
   // Punto y tangente de la vía en u; antes del inicio (u < 0, vagones de atrás al salir) sigue la recta de la punta.
@@ -404,13 +406,15 @@ var Metro3D = (function () {
       var ps = trackPose(trk, T.u - k * T.gap);
       car.position.set(ps.p.x, ps.p.y + 1.5, ps.p.z);
       car.rotation.y = Math.atan2(-ps.t.z, ps.t.x);
-      if (k === 0) {
-        T.lead.copy(car.position);
-        // Punta de la cabina, a la altura del techo: ahí se ancla el cartel.
-        T.top.set(ps.p.x + ps.t.x * CAR_L / 2, ps.p.y + 1.5 + CAR_H, ps.p.z + ps.t.z * CAR_L / 2);
-      }
+      if (k === 0) T.lead.copy(car.position);
     });
-    Object.keys(m.trainMats).forEach(function (key) { m.trainMats[key].opacity = T.alpha; });
+    // Transparentes solo mientras aparece o se desvanece (así no cambian el orden de pintado el resto del tiempo).
+    var fading = T.alpha < 1;
+    Object.keys(m.trainMats).forEach(function (key) {
+      var mt = m.trainMats[key];
+      mt.opacity = T.alpha;
+      if (mt.transparent !== fading) { mt.transparent = fading; mt.needsUpdate = true; }
+    });
     return busy;
   }
 
@@ -435,6 +439,8 @@ var Metro3D = (function () {
     if (m.trainMats) {
       m.trainMats.ink.color = C('--ink');
       m.trainMats.mark.color = C('--mark');
+      m.trainMats.win.color = C('--mark');
+      m.trainMats.win.emissive = C('--mark').multiplyScalar(0.35);
       var gl = md.lines.filter(function (l) { return l.id === md.goal; })[0];
       if (gl) m.trainMats.line.color = C('--' + gl.color);
     }
@@ -809,15 +815,28 @@ var Metro3D = (function () {
       // la ruta meta.
       o.b.classList.toggle('tiny', ppu < 0.8 && !o.n.onGoal);
     });
-    // Cartel del tren, encima de la punta de la cabina: su borde de abajo queda medio ancho de vagón (más 4 px) arriba, así
-    // no tapa el tren.
+    // Cartel del tren, en pantalla: se proyectan las 4 esquinas del techo de la cabina y el cartel va centrado sobre la
+    // cabina, arriba de la más alta (con 6 px de aire). Si el nombre de la estación de parada va arriba (side 't'), el
+    // cartel va abajo de la cabina, para no taparlo.
     if (m.trainTag && m.train) {
-      var T = m.train;
-      var lift = CAR_W / 2 * focal / Math.max(1, cam.position.distanceTo(T.top)) + 4;
-      v.copy(T.top).project(cam);
-      var tx = (v.x + 1) / 2 * w, ty = (1 - v.y) / 2 * h;
-      var hide = !T.visible || T.alpha <= 0.01 || v.z > 1;
-      m.trainTag.style.transform = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) translate(-50%,-100%) translateY(' + (-lift).toFixed(1) + 'px)';
+      var T = m.train, cab = T.cars[0];
+      var hide = !T.visible || T.alpha <= 0.01;
+      var minY = Infinity, maxY = -Infinity, sx = 0, n = 0;
+      if (!hide) {
+        cab.updateMatrixWorld();
+        [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (c) {
+          v.set(c[0] * CAR_L / 2, CAR_H, c[1] * CAR_W / 2).applyMatrix4(cab.matrixWorld).project(cam);
+          if (v.z > 1) { hide = true; return; }
+          var py = (1 - v.y) / 2 * h;
+          sx += (v.x + 1) / 2 * w; n++;
+          minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+        });
+      }
+      if (!hide && n) {
+        var below = T.labelSide === 't';
+        var ty = below ? maxY + 6 : minY - 6;
+        m.trainTag.style.transform = 'translate(' + (sx / n).toFixed(1) + 'px,' + ty.toFixed(1) + 'px) translate(-50%,' + (below ? '0' : '-100%') + ')';
+      }
       m.trainTag.style.opacity = hide ? '0' : T.alpha.toFixed(2);
       m.trainTag.classList.toggle('off', hide);
     }
