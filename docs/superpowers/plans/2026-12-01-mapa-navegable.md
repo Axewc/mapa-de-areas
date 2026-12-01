@@ -36,7 +36,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 
 ---
 
-### Tarea 1: `mapLayout` con dos trazos y elección de trazo
+### Task 1: `mapLayout` con dos trazos y elección de trazo
 
 **Archivos:**
 - Modificar: `js/core.js` (`MAP_GEO`, `mapLayout` alrededor de las líneas 515-610, exports en la línea 841).
@@ -60,7 +60,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 4:** `node --test tests/*.test.mjs`. Todas pasan.
 - [ ] **Paso 5:** commit con el mensaje "mapLayout con trazo vertical y horizontal".
 
-### Tarea 2: Trazo horizontal y vertical más holgado (datos, herramienta y pruebas de contenido)
+### Task 2: Trazo horizontal y vertical más holgado (datos, herramienta y pruebas de contenido)
 
 **Archivos:**
 - Modificar: `tools/acomodar-mapa.mjs`, `js/data-lineas.js` (`mapH`, `bendsH`, `badgeH` en las 12 líneas; `map`, `bends` y `badge` reacomodados).
@@ -97,7 +97,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 6:** comparar las capturas del 2D antes y después: `E2E_ONLY=visual SHOTS_DIR=… node tests/e2e.cjs`.
 - [ ] **Paso 7:** commit con el mensaje "Trazo horizontal y centro con más aire en el vertical".
 
-### Tarea 3: Módulo de gestos
+### Task 3: Módulo de gestos
 
 **Archivos:**
 - Crear: `js/mapa-gestos.js` (global `MapGestures`; exporta en Node).
@@ -130,7 +130,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 4:** `node --test tests/*.test.mjs`. Pasan. Agregar `tests/gestos.test.mjs` a la lista de pruebas del README en la Tarea 7.
 - [ ] **Paso 5:** commit con el mensaje "Gestos del mapa: mover, acercar, girar e inclinar".
 
-### Tarea 4: Pantalla Mapa a pantalla completa, panel inferior y 2D navegable
+### Task 4: Pantalla Mapa a pantalla completa, panel inferior y 2D navegable
 
 **Archivos:**
 - Modificar: `js/pantallas-mapa.js` (`renderMapa`, `mount3d`, `mapSvg`), `css/app.css` (bloque del mapa, líneas 470-560) e `index.html` (si hace falta una clase en `#s-mapa`).
@@ -162,7 +162,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 4:** correr todo el e2e; pasa. Revisar a ojo las capturas de 360, 390, 844×390 y 1280×900, en claro y oscuro, agregadas a `visualPass`.
 - [ ] **Paso 5:** commit con el mensaje "Mapa a pantalla completa con panel de líneas y 2D navegable".
 
-### Tarea 5: 3D con los gestos nuevos, cámara que encuadra la meta y sin cartulina
+### Task 5: 3D con los gestos nuevos, cámara que encuadra la meta y sin cartulina
 
 **Archivos:**
 - Modificar: `js/mapa-3d.js` (`bindControls`, `clampWant`, constantes, `buildScene`, `recolor`, `mount`, `resetView`) y `js/pantallas-mapa.js` (`mount3d`).
@@ -196,7 +196,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 4:** `E2E_ONLY=mapa3d SHOTS_DIR=… node tests/e2e.cjs`. Pasa. Revisar las capturas de claro y oscuro lado a lado: sin bloque de fondo.
 - [ ] **Paso 5:** commit con el mensaje "Mapa 3D: gestos de mapa, encuadre en la meta y sin cartulina".
 
-### Tarea 6: Tren protagonista
+### Task 6: Tren protagonista
 
 **Archivos:**
 - Modificar: `js/mapa-3d.js` (construcción del tren en `buildScene`, animación en `frame`, cartel en `placeOverlay`), `js/pantallas-mapa.js` (`model.train` y el botón "Seguir al tren") y `css/app.css` (`.m3-train-tag`).
@@ -232,7 +232,7 @@ Estos casos no los cubre ninguna prueba de las tareas y son los que más pueden 
 - [ ] **Paso 4:** correr las dos y pasan. Captura del tren en claro y oscuro.
 - [ ] **Paso 5:** commit con el mensaje "Tren de tres vagones que marca tu avance y botón Seguir al tren".
 
-### Tarea 7: Accesibilidad, README y verificación final
+### Task 7: Accesibilidad, README y verificación final
 
 **Archivos:**
 - Modificar: `README.md` ("Cómo se usa" punto 7, "Estructura de archivos", "Pruebas", "Decisiones y límites conocidos") y `tools/acomodar-mapa.mjs` (comentario de uso).
