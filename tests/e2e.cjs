@@ -2741,6 +2741,8 @@ async function andenScenarios(browser, setStep) {
   // Stubs de navigator.share antes de cargar: 'ok' (registra y resuelve), 'abort' (AbortError) o 'none' (sin share).
   const shareStub = (mode) => `(() => {
     window.__shares = [];
+    window.__inTask = false;
+    document.addEventListener('click', () => { window.__inTask = true; setTimeout(() => { window.__inTask = false; }, 0); }, true);
     if (${JSON.stringify(mode)} === 'none') {
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
@@ -2749,8 +2751,9 @@ async function andenScenarios(browser, setStep) {
     Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
     Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => {
       const f = d.files && d.files[0];
+      const sync = window.__inTask, active = !!(navigator.userActivation && navigator.userActivation.isActive);
       const bmp = f ? await createImageBitmap(f) : null;
-      window.__shares.push({ n: d.files ? d.files.length : 0, type: f && f.type, name: f && f.name, url: d.url, w: bmp && bmp.width, h: bmp && bmp.height });
+      window.__shares.push({ n: d.files ? d.files.length : 0, type: f && f.type, name: f && f.name, url: d.url, w: bmp && bmp.width, h: bmp && bmp.height, sync, active });
       if (${JSON.stringify(mode)} === 'abort') throw new DOMException('cancelado', 'AbortError');
     } });
   })();`;
@@ -2765,11 +2768,12 @@ async function andenScenarios(browser, setStep) {
   const shBtn = X1.page.locator('#s-result button:has-text("Compartir resultado")');
   assert.equal(await shBtn.count(), 1);
   assert.ok((await shBtn.boundingBox()).height >= 44);
+  await X1.page.waitForSelector('#s-result .share-btn[data-ready]');
   await shBtn.click();
   await X1.page.waitForFunction(() => window.__shares.length > 0);
   const sh1 = await X1.page.evaluate(() => ({ shares: window.__shares, site: SITE_URL }));
   assert.equal(sh1.shares.length, 1);
-  assert.deepEqual(sh1.shares[0], { n: 1, type: 'image/png', name: 'mapa-result-' + area1 + '.png', url: sh1.site + '/r/' + area1, w: 1080, h: 1920 });
+  assert.deepEqual(sh1.shares[0], { n: 1, type: 'image/png', name: 'mapa-result-' + area1 + '.png', url: sh1.site + '/r/' + area1, w: 1080, h: 1920, sync: true, active: true }, 'con la imagen lista, share se llama en el mismo turno del clic y con activación');
   assert.equal(await X1.page.textContent('#s-result .share-status'), '', 'compartir con la hoja del sistema no escribe estado');
   assert.deepEqual(X1.errors, []);
   await cx1.close();
@@ -2811,10 +2815,11 @@ async function andenScenarios(browser, setStep) {
   await X4.page.evaluate(() => openLinea('edar-dev-jr', false, 'mapa'));
   await X4.page.waitForSelector('#s-linea:not([hidden])');
   assert.equal((await X4.page.textContent('#s-linea button:has-text("Compartir línea")')).trim(), 'Compartir línea');
+  await X4.page.waitForSelector('#s-linea .share-btn[data-ready]');
   await X4.page.click('#s-linea button:has-text("Compartir línea")');
   await X4.page.waitForFunction(() => window.__shares.length === 1);
   const shl = await X4.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
-  assert.deepEqual(shl.s, { n: 1, type: 'image/png', name: 'mapa-line-edar-dev-jr.png', url: shl.site + '/l/edar-dev-jr', w: 1080, h: 1920 });
+  assert.deepEqual(shl.s, { n: 1, type: 'image/png', name: 'mapa-line-edar-dev-jr.png', url: shl.site + '/l/edar-dev-jr', w: 1080, h: 1920, sync: true, active: true });
   await X4.page.evaluate(() => openLinea(LINEAS.filter((l) => l.id !== state.goal)[0].id, false, 'mapa'));
   assert.equal(await X4.page.locator('#s-linea button:has-text("Compartir línea")').count(), 0, 'una línea que no es la meta no se comparte');
   await X4.page.evaluate(() => renderPasaporte(false, 'yo'));
@@ -2826,6 +2831,7 @@ async function andenScenarios(browser, setStep) {
   assert.equal(shp.s.w, 1080);
   assert.ok(/^mapa-passport-.+\.png$/.test(shp.s.name), shp.s.name);
   assert.ok(shp.s.url.indexOf(shp.site) === 0);
+  assert.equal(shp.s.url, shp.stamped.length ? shp.site + '/l/' + shp.stamped[0] : shp.site, 'ref del pasaporte');
   assert.deepEqual(X4.errors, []);
   await cx4.close();
 
@@ -2837,10 +2843,11 @@ async function andenScenarios(browser, setStep) {
   await X5.page.click('#hoy-abordar');
   await X5.page.waitForSelector('#s-sesion .ses-card');
   await runToEnd(X5.page, null, null);
+  await X5.page.waitForSelector('#ses-stamp-share .share-btn[data-ready]');
   await X5.page.click('#ses-stamp-share button');
   await X5.page.waitForFunction(() => window.__shares.length === 1);
   const sh5 = await X5.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
-  assert.deepEqual(sh5.s, { n: 1, type: 'image/png', name: 'mapa-stamp-sql.png', url: sh5.site + '/s/sql', w: 1080, h: 1920 });
+  assert.deepEqual(sh5.s, { n: 1, type: 'image/png', name: 'mapa-stamp-sql.png', url: sh5.site + '/s/sql', w: 1080, h: 1920, sync: true, active: true });
   assert.deepEqual(X5.errors, []);
   await cx5.close();
 
@@ -2871,6 +2878,44 @@ async function andenScenarios(browser, setStep) {
   assert.ok(drawn.texts.indexOf('mapa-de-areas.vercel.app') !== -1, 'el pie lleva el sitio sin https://');
   assert.deepEqual(X6.errors, []);
   await cx6.close();
+
+  setStep('anden: ref del pasaporte (primera línea sellada, área del cuestionario o solo el sitio) y área sin línea');
+  const passportUrl = (page) => page.evaluate(async () => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES);
+    const lines = LINEAS.filter((l) => sp.lines[l.id]).map((l) => l.id);
+    const prep = await prepareCard({ type: 'passport', count: Object.keys(sp.stations).length, total: 38, lines });
+    return { url: prep.url, first: Object.keys(sp.lines)[0] || null, site: SITE_URL, n: lines.length };
+  });
+  const lineDone = progressState();
+  ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => { for (let n = 0; n < 6; n++) lineDone.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 }; });
+  const cp1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P1 = await openHome(cp1, { local: JSON.stringify(lineDone), quiz: QUIZ_OK });
+  await P1.page.waitForSelector('#s-hoy:not([hidden])');
+  const u1 = await passportUrl(P1.page);
+  assert.ok(u1.n >= 1 && u1.first, 'la línea meta quedó sellada');
+  assert.equal(u1.url, u1.site + '/l/' + u1.first);
+  // Área sin línea: el enlace es el del sitio (no hay página r/inv).
+  const inv = await P1.page.evaluate(async () => ({ ref: cardRef({ type: 'result', area: 'inv' }), prep: await prepareCard({ type: 'result', area: 'inv' }), site: SITE_URL, withLine: cardRef({ type: 'result', area: 'dat' }) }));
+  assert.equal(inv.ref, null);
+  assert.equal(inv.prep.url, inv.site);
+  assert.equal(inv.prep.name, 'mapa-result-inv.png');
+  assert.deepEqual(inv.withLine, { kind: 'r', id: 'dat' });
+  assert.deepEqual(P1.errors, []);
+  await cp1.close();
+  const cp2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P2 = await openHome(cp2, { local: JSON.stringify(progressState()), quiz: QUIZ_OK });
+  await P2.page.waitForSelector('#s-hoy:not([hidden])');
+  const u2 = await passportUrl(P2.page), a2 = await resultArea(P2.page);
+  assert.equal(u2.n, 0, 'sin línea sellada');
+  assert.equal(u2.url, u2.site + '/r/' + a2);
+  await cp2.close();
+  const cp3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P3 = await openHome(cp3);
+  await P3.page.waitForSelector('#s-entrada:not([hidden])');
+  const u3 = await passportUrl(P3.page);
+  assert.equal(u3.url, u3.site, 'sin sellos ni cuestionario, solo el sitio');
+  assert.deepEqual(P3.errors, []);
+  await cp3.close();
 }
 
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).

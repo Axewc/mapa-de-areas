@@ -1,7 +1,7 @@
 // Imágenes para compartir: tarjetas dibujadas en un canvas (1080×1920 para historias, 1200×630 para vistas previas)
 // y botones «Compartir …». Todo ocurre en el dispositivo: nunca se dibuja correo, nombre ni fecha.
 // drawCard es síncrona y determinista (mismo card y mismo tamaño, mismo dibujo); la usa también tools/ para las vistas previas.
-// card: { type: 'result', area, line? } | { type: 'stamp', station, level: 'ink'|'gold' }
+// card: { type: 'result', area } | { type: 'stamp', station, level: 'ink'|'gold' }
 //     | { type: 'passport', count, total, lines: [lineId…] } | { type: 'line', line, pct }
 
 // Luminancia aproximada de un color #rgb o #rrggbb (0 si no se entiende).
@@ -166,6 +166,27 @@ function cardPills(ctx, C, lines, x, y, maxW, align, size) {
   });
 }
 
+// Emblema de un área: mismos anillos que un sello (viewBox de 100); sin colores, un solo anillo de tinta.
+function cardEmblem(ctx, C, cx, cy, size, colors, center) {
+  var n = colors.length || 1, step = n <= 3 ? 3.6 : 2.5, stroke = step - 0.5, i;
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 100, size / 100);
+  ctx.lineWidth = 2; ctx.strokeStyle = C.ink;
+  ctx.beginPath(); ctx.arc(50, 50, 47, 0, Math.PI * 2); ctx.stroke();
+  for (i = 0; i < n; i++) {
+    ctx.lineWidth = stroke; ctx.strokeStyle = colors.length ? C[colors[i]] : C.ink;
+    ctx.beginPath(); ctx.arc(50, 50, 42 - i * step, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (center) {
+    var ri = 42 - (n - 1) * step - stroke / 2 - 1.5;
+    ctx.fillStyle = C.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 ' + Math.round(ri * 0.85 * 10) / 10 + 'px ' + C.mono;
+    ctx.fillText(center, 50, 51);
+  }
+  ctx.restore();
+}
+
 function cardLineById(id) {
   for (var i = 0; i < LINEAS.length; i++) if (LINEAS[i].id === id) return LINEAS[i];
   return null;
@@ -225,23 +246,16 @@ function drawCard(card, w, h) {
     var through = LINEAS.filter(function (l) { return l.stations.indexOf(card.station) !== -1; });
     cardPills(ctx, C, through, txt.x, y0, txt.w, align, (wide ? 26 : 38) * k);
   } else if (card.type === 'result') {
-    var a = AREAS[card.area], line = card.line ? cardLineById(card.line) : null;
-    // Una insignia grande con el color de la línea sugerida (o tinta) como gráfico.
-    var col = line ? C['l' + line.n] : C.ink;
-    ctx.lineWidth = 14 * k; ctx.strokeStyle = col;
-    ctx.beginPath(); ctx.arc(gcx, gcy, gs * 0.42, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 4 * k; ctx.strokeStyle = C.ink;
-    ctx.beginPath(); ctx.arc(gcx, gcy, gs * 0.47, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = col; ctx.font = head(Math.round(gs * 0.34)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(line ? 'L' + line.n : '?', gcx, gcy + gs * 0.02);
-    ctx.textBaseline = 'alphabetic';
+    var a = AREAS[card.area], lid = lineForArea(card.area, LINEAS), line = lid ? cardLineById(lid) : null;
+    // Emblema tipo sello: un anillo por línea cuyas áreas incluyen esta, y al centro la línea sugerida.
+    var through = LINEAS.filter(function (l) { return (l.areas || []).indexOf(card.area) !== -1; }).sort(function (x, y) { return x.n - y.n; });
+    cardEmblem(ctx, C, gcx, gcy, gs * 0.98, through.map(function (l) { return 'l' + l.n; }), line ? 'L' + line.n : '');
     fit = cardFit(ctx, a ? a.name : String(card.area), head, (wide ? 60 : 104) * k, 30 * k, txt.w, 3);
     items = [{ font: mono(Math.round((wide ? 24 : 36) * k)), size: (wide ? 24 : 36) * k, color: C.muted, lines: ['MI ÁREA'], spacing: '2px', gap: 16 * k },
       { font: head(fit.size), size: fit.size, color: C.ink, lines: fit.lines, gap: 26 * k }];
     if (line) {
-      var lf = cardFit(ctx, line.title, body, (wide ? 30 : 48) * k, 22 * k, txt.w, 2);
-      items.push({ font: mono(Math.round((wide ? 22 : 34) * k)), size: (wide ? 22 : 34) * k, color: C.muted, lines: ['LÍNEA SUGERIDA'], spacing: '2px', gap: 8 * k });
-      items.push({ font: body(lf.size), size: lf.size, color: C.ink, lines: lf.lines });
+      var lf = cardFit(ctx, 'Tu línea: L' + line.n + ' · ' + line.title, mono, (wide ? 28 : 42) * k, 20 * k, txt.w, 3);
+      items.push({ font: mono(lf.size), size: lf.size, color: C.ink, lines: lf.lines });
     }
     cardStack(ctx, items, tx, txt.y + (wide ? 8 * k : 0), align);
   } else if (card.type === 'passport') {
@@ -300,7 +314,7 @@ function drawCard(card, w, h) {
 
 // Ref del enlace de la tarjeta: { kind, id } o null (sin ref el enlace es el del sitio).
 function cardRef(card) {
-  if (card.type === 'result') return card.area ? { kind: 'r', id: card.area } : null;
+  if (card.type === 'result') return card.area && lineForArea(card.area, LINEAS) ? { kind: 'r', id: card.area } : null;
   if (card.type === 'stamp') return { kind: 's', id: card.station };
   if (card.type === 'line') return { kind: 'l', id: card.line };
   if (card.type === 'passport') {
@@ -316,7 +330,7 @@ function cardRef(card) {
 
 function cardName(card) {
   var ref = cardRef(card);
-  return 'mapa-' + card.type + '-' + (card.type === 'passport' ? (ref ? ref.id : 'pasaporte') : ref ? ref.id : card.type) + '.png';
+  return 'mapa-' + card.type + '-' + (ref ? ref.id : card.area || card.type) + '.png';
 }
 
 function cardText(card) {
@@ -332,45 +346,59 @@ function cardBlob(cv) {
   });
 }
 
-// Comparte la tarjeta (hoja de compartir del sistema) o, si no se puede con archivos, la descarga y copia el enlace.
-// Resuelve 'shared' | 'downloaded' | 'cancelled'. statusEl es una región aria-live.
-function shareCard(card, statusEl) {
-  var say = function (t) { if (statusEl) statusEl.textContent = t; };
+// Dibuja la tarjeta y arma el archivo PNG. Resuelve { file, name, url, text } o null si no se pudo.
+function prepareCard(card) {
   var ready = typeof document.fonts !== 'undefined' && document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   return ready.then(null, function () {}).then(function () {
     return cardBlob(drawCard(card, 1080, 1920));
   }).then(function (blob) {
-    if (!blob) { say('No se pudo crear la imagen.'); return 'cancelled'; }
-    var name = cardName(card), file = new File([blob], name, { type: 'image/png' });
-    var ref = cardRef(card), url = ref ? shareUrl(ref) : SITE_URL, text = cardText(card);
-    var canShare = false;
-    try { canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share); } catch (e) { canShare = false; }
-    var download = function () {
-      var obj = URL.createObjectURL(file), a = document.createElement('a');
-      a.href = obj; a.download = name;
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(obj); }, 4000);
-      try { var p = navigator.clipboard && navigator.clipboard.writeText(url); if (p && p.catch) p.catch(function () {}); } catch (e) { /* sin portapapeles: solo se descarga */ }
-      say('Imagen descargada y enlace copiado.');
-      return 'downloaded';
-    };
-    if (!canShare) return download();
-    return navigator.share({ files: [file], url: url, text: text }).then(function () { return 'shared'; }, function (e) {
-      if (e && e.name === 'AbortError') return 'cancelled';
-      return download();
-    });
+    if (!blob) return null;
+    var name = cardName(card), ref = cardRef(card);
+    return { file: new File([blob], name, { type: 'image/png' }), name: name, url: ref ? shareUrl(ref) : SITE_URL, text: cardText(card) };
+  }, function () { return null; });
+}
+
+// Envía una tarjeta ya preparada. navigator.share se llama de inmediato (sin esperar nada antes), para no perder la
+// activación del toque en Safari. Resuelve 'shared' | 'downloaded' | 'cancelled'. statusEl es una región aria-live.
+function sendCard(prep, statusEl) {
+  var say = function (t) { if (statusEl) statusEl.textContent = t; };
+  if (!prep) { say('No se pudo crear la imagen.'); return Promise.resolve('cancelled'); }
+  var canShare = false;
+  try { canShare = !!(navigator.canShare && navigator.canShare({ files: [prep.file] }) && navigator.share); } catch (e) { canShare = false; }
+  var download = function () {
+    var obj = URL.createObjectURL(prep.file), a = document.createElement('a');
+    a.href = obj; a.download = prep.name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(obj); }, 4000);
+    try { var p = navigator.clipboard && navigator.clipboard.writeText(prep.url); if (p && p.catch) p.catch(function () {}); } catch (e) { /* sin portapapeles: solo se descarga */ }
+    say('Imagen descargada y enlace copiado.');
+    return 'downloaded';
+  };
+  if (!canShare) return Promise.resolve(download());
+  return navigator.share({ files: [prep.file], url: prep.url, text: prep.text }).then(function () { return 'shared'; }, function (e) {
+    if (e && e.name === 'AbortError') return 'cancelled';
+    return download();
   });
 }
 
-// Botón + región viva de estado. Lo usan todas las pantallas.
+// Comparte la tarjeta: la prepara y la envía.
+function shareCard(card, statusEl) {
+  return prepareCard(card).then(function (prep) { return sendCard(prep, statusEl); });
+}
+
+// Botón + región viva de estado. Lo usan todas las pantallas. La imagen se prepara al crear el botón, así el clic
+// puede llamar a navigator.share en el mismo turno; si aún no está lista, se espera y se sigue igual.
 function shareButton(label, card) {
   var status = el('span', { class: 'share-status', 'aria-live': 'polite' });
   var btn = el('button', { class: 'btn ghost share-btn', type: 'button', text: label });
+  var prepared = null, isReady = false;
+  var pending = prepareCard(card).then(function (p) { prepared = p; isReady = true; btn.setAttribute('data-ready', '1'); return p; });
   btn.addEventListener('click', function () {
     if (btn.disabled) return;
     btn.disabled = true;
     status.textContent = '';
-    shareCard(card, status).then(null, function () { status.textContent = 'No se pudo compartir.'; }).then(function () { btn.disabled = false; });
+    var done = isReady ? sendCard(prepared, status) : pending.then(function (p) { return sendCard(p, status); });
+    done.then(null, function () { status.textContent = 'No se pudo compartir.'; }).then(function () { btn.disabled = false; });
   });
   return el('div', { class: 'share-act' }, btn, status);
 }

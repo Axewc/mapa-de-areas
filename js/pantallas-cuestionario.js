@@ -428,7 +428,7 @@ function renderResult(ans, opts) {
 
   root.append(el('p', { class: 'fine', text: 'Es una afinidad para empezar a explorar, no un veredicto.' }));
   root.append(resultMore(ranked, wasOpen));
-  root.append(resultFooter(resultSummary(ranked, line), { type: 'result', area: ranked[0].key, line: line ? line.id : undefined }));
+  root.append(resultFooter(resultSummary(ranked, line), { type: 'result', area: ranked[0].key }));
   show('result', !!o.keep);
 }
 
