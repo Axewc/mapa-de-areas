@@ -144,6 +144,8 @@ async function visualPass(browser, viewport, colorScheme) {
   const shoot = async (page, name) => {
     await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
     assert.ok(await page.evaluate(noHScroll), 'scroll horizontal en ' + name + ' (' + tag + ')');
+    const rows = await page.evaluate(() => Array.from(document.querySelectorAll('.board-row')).filter((r) => r.offsetParent !== null).map((r) => r.getBoundingClientRect().height));
+    rows.forEach((h) => assert.ok(h >= 44, 'renglón del tablero de ' + Math.round(h) + ' px en ' + name + ' (' + tag + ')'));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, tag + '-' + name + '.png'), fullPage: true, animations: 'disabled' });
   };
   // Primera visita: la entrada y Elegir meta sin meta, sin barra inferior.
@@ -165,6 +167,11 @@ async function visualPass(browser, viewport, colorScheme) {
   await page.click('#tabbar [data-tab=yo]');
   await page.waitForSelector('#s-yo:not([hidden])');
   await check('yo');
+  await page.click('#s-yo #to-pasaporte');
+  await page.waitForSelector('#s-pasaporte:not([hidden]) svg[role=img]');
+  await check('pasaporte');
+  await page.click('#s-pasaporte .topnav button');
+  await page.waitForSelector('#s-yo:not([hidden])');
   await page.click('#s-yo button:has-text("Cambiar de meta")');
   await page.waitForSelector('#s-pick:not([hidden])');
   await check('elegir');
@@ -264,6 +271,23 @@ async function visualPass(browser, viewport, colorScheme) {
   await shoot(q.page, 'cuestionario-resultado-ml');
   assert.deepEqual(q.errors, [], 'errores de JS en los resultados (' + tag + ')');
   await ctxQ.close();
+
+  // Cierre de sesión con un sello nuevo («Llegaste a…»): una estación a una respuesta de quedar visitada.
+  const ctxS = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
+  const near = progressState();
+  ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => {
+    for (let n = 0; n < 6; n++) if (id + '.' + n !== 'sql.5') near.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 };
+  });
+  near.items['git.0'].due = todayYmd();
+  near.items['datos.0'].due = todayYmd();
+  const S = await openHome(ctxS, { motion: false, local: JSON.stringify(near) });
+  await S.page.waitForSelector('#s-hoy:not([hidden])');
+  await S.page.click('#hoy-abordar');
+  await finishAllRight(S.page);
+  await S.page.waitForSelector('#s-sesion .session-end svg[role=img]');
+  await shoot(S.page, 'sesion-cierre-sello');
+  assert.deepEqual(S.errors, [], 'errores de JS en el cierre con sello (' + tag + ')');
+  await ctxS.close();
 
   // Vista docente con filas sembradas (incluida una con correo largo y otra de otra versión).
   const ctxT = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
@@ -2905,6 +2929,13 @@ async function andenScenarios(browser, setStep) {
     assert.ok(!/\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}/.test(t), 'sin fecha en: ' + t);
   });
   assert.ok(drawn.texts.indexOf('mapa-de-areas.vercel.app') !== -1, 'el pie lleva el sitio sin https://');
+  const noPctTexts = await X6.page.evaluate(() => {
+    window.__texts.length = 0;
+    drawCard({ type: 'line', line: 'edar-dev-jr', pct: 57, noPct: true }, 1200, 630);
+    return window.__texts.slice();
+  });
+  assert.ok(noPctTexts.length > 0, 'la tarjeta sin porcentaje dibuja texto');
+  noPctTexts.forEach((t) => assert.ok(t.indexOf('%') === -1, 'sin % en la vista previa: ' + t));
   assert.deepEqual(X6.errors, []);
   await cx6.close();
 
@@ -3160,7 +3191,7 @@ async function main() {
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
-      for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
+      for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
       for (const vp of MAPA_VIEWPORTS) for (const cs of ['light', 'dark']) { step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs; await mapaVisual(browser, vp, cs); }
       console.log('e2e (solo visual): OK'); return;
     }

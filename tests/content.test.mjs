@@ -407,6 +407,10 @@ test('vistas previas: una página y una imagen por área con línea, estación y
     assert.equal(metaOf(html, 'og:description'), p.desc, ref);
     assert.ok(metaOf(html, 'og:title').length > 0, ref);
     assert.equal(metaOf(html, 'og:image'), SITE_URL + '/og/' + ref + '.png', ref);
+    assert.equal(metaOf(html, 'og:image:width'), '1200', ref);
+    assert.equal(metaOf(html, 'og:image:height'), '630', ref);
+    assert.equal(metaOf(html, 'og:image:alt'), p.title, ref);
+    assert.equal(metaOf(html, 'twitter:image'), SITE_URL + '/og/' + ref + '.png', ref);
     assert.equal(metaOf(html, 'og:url'), shareUrl({ kind: p.kind, id: p.id }), ref);
     assert.equal(metaOf(html, 'og:type'), 'website', ref);
     assert.equal(metaOf(html, 'og:locale'), 'es_MX', ref);

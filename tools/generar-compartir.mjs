@@ -42,10 +42,14 @@ function pageHtml(it) {
 <meta property="og:title" content="${esc(it.title)}">
 <meta property="og:description" content="${esc(it.desc)}">
 <meta property="og:image" content="${esc(SITE_URL + '/og/' + ref + '.png')}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(it.title)}">
 <meta property="og:url" content="${esc(shareUrl({ kind: it.kind, id: it.id }))}">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_MX">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${esc(SITE_URL + '/og/' + ref + '.png')}">
 <meta http-equiv="refresh" content="0; url=${to}">
 <style>body{margin:0;padding:24px 16px;background:#F5F3EC;color:#16201E;font:18px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:0 auto}a{color:#16201E;font-weight:600}</style>
 </head>
@@ -107,6 +111,7 @@ for (const it of items) {
 }
 await browser.close();
 
+// r/, s/, l/ y og/ son carpetas solo de archivos generados: todo lo que no sea una vista actual se borra.
 for (const k of Object.keys(keep)) {
   for (const f of fs.readdirSync(path.join(ROOT, k))) {
     if (!keep[k].has(f)) { fs.rmSync(path.join(ROOT, k, f), { recursive: true, force: true }); wrote++; }
