@@ -129,3 +129,62 @@ test('informePlan: d30 y d60 nunca repiten proyecto', () => {
 test('toda área tiene proyectos suficientes', () => {
   Object.keys(AREAS).forEach(k => assert.ok(AREAS[k].projects.length >= 2));
 });
+
+// ---- radarSvg ----
+const { radarSvg } = require('../js/informe.js');
+const NUEVE = ['Web', 'Ciencia de datos y aprendizaje automático', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const SEIS = RASGOS.map(r => r.nom);
+const cuenta = (s, re) => (s.match(re) || []).length;
+
+test('radarSvg: 9 ejes y 1 serie', () => {
+  const s = radarSvg({ ejes: NUEVE, series: [{ valores: [10, 20, 30, 40, 50, 60, 70, 80, 90], trazo: 'solido', color: '#123456' }], tam: 300, etiqueta: 'Mapa' });
+  assert.ok(s.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '));
+  assert.ok(s.includes('role="img"') && s.includes('aria-label="Mapa"'));
+  assert.equal(cuenta(s, /<circle /g), 4);
+  assert.equal(cuenta(s, /<line /g), 9);
+  assert.equal(cuenta(s, /<polygon /g), 1);
+  assert.equal(cuenta(s, /<text /g), 9);
+  assert.equal(s.match(/<polygon points="([^"]+)"/)[1].trim().split(' ').length, 9);
+  assert.ok(!s.includes('stroke-dasharray'));
+});
+
+test('radarSvg: 6 ejes y 2 series, la segunda discontinua', () => {
+  const s = radarSvg({ ejes: SEIS, series: [
+    { valores: [1, 2, 3, 4, 5, 6], trazo: 'solido', color: '#000' },
+    { valores: [6, 5, 4, 3, 2, 1], trazo: 'discontinuo', color: '#f00', relleno: '#f00' }], tam: 260, etiqueta: 'x' });
+  assert.equal(cuenta(s, /<polygon /g), 2);
+  const pol = s.match(/<polygon [^>]*>/g);
+  assert.ok(!pol[0].includes('stroke-dasharray'));
+  assert.ok(pol[1].includes('stroke-dasharray'));
+});
+
+test('radarSvg: valores se recortan y NaN cuenta como 0', () => {
+  const s = radarSvg({ ejes: SEIS, series: [{ valores: [-10, 150, NaN, 100, 0, 50], trazo: 'solido', color: '#000' }], tam: 200, etiqueta: 'x' });
+  const vb = s.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+  const cx = Number(vb[1]) / 2, cy = Number(vb[2]) / 2;
+  const pts = s.match(/<polygon points="([^"]+)"/)[1].trim().split(' ').map(p => p.split(',').map(Number));
+  const d = pts.map(p => Math.hypot(p[0] - cx, p[1] - cy));
+  assert.ok(d[0] < 0.01 && d[2] < 0.01 && d[4] < 0.01);
+  assert.ok(Math.abs(d[1] - 100) < 0.01 && Math.abs(d[3] - 100) < 0.01);
+  assert.ok(Math.abs(d[5] - 50) < 0.01);
+  assert.ok(!s.includes('NaN'));
+});
+
+test('radarSvg: escapa etiqueta y ejes', () => {
+  const s = radarSvg({ ejes: ['A & <B>', 'x', 'y'], series: [{ valores: [1, 2, 3], trazo: 'solido', color: '#000' }], tam: 200, etiqueta: 'A & <B> "q"' });
+  assert.ok(s.includes('aria-label="A &amp; &lt;B&gt; &quot;q&quot;"'));
+  assert.ok(s.includes('A &amp; &lt;B&gt;'));
+  assert.ok(!s.includes('<B>'));
+});
+
+test('radarSvg: etiquetas largas en dos líneas con elipsis y bien formado', () => {
+  const s = radarSvg({ ejes: NUEVE, series: [{ valores: NUEVE.map(() => 50), trazo: 'solido', color: '#000' }], tam: 300, etiqueta: 'x' });
+  const largo = s.match(/<text [^>]*>(?:(?!<\/text>).)*aprendizaje(?:(?!<\/text>).)*<\/text>/)[0];
+  assert.equal(cuenta(largo, /<tspan /g), 2);
+  assert.ok(largo.includes('…'));
+  const abre = {}, cierra = {};
+  (s.match(/<[a-z]+/g) || []).forEach(t => { const n = t.slice(1); abre[n] = (abre[n] || 0) + 1; });
+  (s.match(/<\/[a-z]+>/g) || []).forEach(t => { const n = t.slice(2, -1); cierra[n] = (cierra[n] || 0) + 1; });
+  (s.match(/<[a-z]+[^>]*\/>/g) || []).forEach(t => { const n = t.match(/<([a-z]+)/)[1]; cierra[n] = (cierra[n] || 0) + 1; });
+  Object.keys(abre).forEach(n => assert.equal(abre[n], cierra[n] || 0, n));
+});
