@@ -357,56 +357,56 @@ var SETS = {
 ] },
   3: { name: 'Descubre', qs: [
   { q: "Te encuentras con un problema que te deja pensando. ¿Qué parte te engancha más?", opts: [
-    { t: "Ordenar toda la información que hay hasta que por fin se entienda", p: {dat: 3}, r: {rig: 2} },
-    { t: "Descubrir un patrón que sirva para anticipar qué va a pasar", p: {ml: 3, rsk: 2, inv: 1}, r: {exp: 2} },
-    { t: "Que nadie conozca la respuesta todavía y haya que encontrarla", p: {inv: 3}, r: {exp: 3, inc: 2} },
-    { t: "Buscar el punto débil por donde alguien podría colarse", p: {sec: 3, inf: 1}, r: {rig: 2, inc: 1} },
-    { t: "Entender bien a la persona que lo tiene y qué necesita", p: {con: 3, web: 1}, r: {per: 3} }
+    { t: "Ordenar toda la información que hay hasta que por fin se entienda", p: {dat: 3}, r: {rig: 2}, c: "Te gusta poner en orden lo que está revuelto hasta que se entiende; eso suele pesar hacia datos y, con rigor, hacia el análisis cuidadoso." },
+    { t: "Descubrir un patrón que sirva para anticipar qué va a pasar", p: {ml: 3, rsk: 2, inv: 1}, r: {exp: 2}, c: "Buscas regularidades para adelantarte a lo que viene; eso suele pesar hacia aprendizaje automático, riesgos e investigación." },
+    { t: "Que nadie conozca la respuesta todavía y haya que encontrarla", p: {inv: 3}, r: {exp: 3, inc: 2}, c: "Te atrae lo que todavía nadie resuelve y disfrutas buscarlo sin guía; eso suele pesar mucho hacia investigación." },
+    { t: "Buscar el punto débil por donde alguien podría colarse", p: {sec: 3, inf: 1}, r: {rig: 2, inc: 1}, c: "Piensas primero en dónde podría fallar o ser abusado algo; eso suele pesar hacia seguridad y, en menor medida, infraestructura." },
+    { t: "Entender bien a la persona que lo tiene y qué necesita", p: {con: 3, web: 1}, r: {per: 3}, c: "Empiezas por entender a la persona y lo que necesita; eso suele pesar hacia consultoría y también hacia producto." }
   ]},
   { q: "Un programa que hiciste deja de funcionar y un asistente de IA te propone un arreglo. ¿Qué haces primero?", opts: [
-    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1}, r: {rig: 2, inc: 2, ia: 1} },
-    { t: "Leo el arreglo línea por línea para ver si la lógica cuadra", p: {bak: 3}, r: {rig: 3, ia: 3} },
-    { t: "Me fijo si el arreglo deja abierta una puerta que antes estaba cerrada", p: {sec: 3, bak: 1}, r: {rig: 2, ia: 2} },
-    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3}, r: {exp: 3, inc: 2, ia: 1} },
-    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3}, r: {per: 2} }
+    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1}, r: {rig: 2, inc: 2, ia: 1}, c: "Antes de aceptar el arreglo revisas el entorno y la configuración; eso suele pesar hacia infraestructura y un poco hacia seguridad." },
+    { t: "Leo el arreglo línea por línea para ver si la lógica cuadra", p: {bak: 3}, r: {rig: 3, ia: 3}, c: "Lees el arreglo con calma, línea por línea, para ver si la lógica cuadra; eso suele pesar mucho hacia backend." },
+    { t: "Me fijo si el arreglo deja abierta una puerta que antes estaba cerrada", p: {sec: 3, bak: 1}, r: {rig: 2, ia: 2}, c: "Te preguntas qué puerta podría quedar abierta con el cambio; eso suele pesar hacia seguridad y también hacia backend." },
+    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3}, r: {exp: 3, inc: 2, ia: 1}, c: "Te intriga por qué falló aunque ya funcione; esa curiosidad suele pesar hacia investigación y a veces hacia aprendizaje automático." },
+    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3}, r: {per: 2}, c: "Piensas en cómo lo vive quien lo usa y tratas de reproducir su experiencia; eso suele pesar hacia producto." }
   ]},
   { q: "Tu equipo va a hacer una app para pedir comida en la cafetería de la escuela. ¿Qué parte te gustaría tomar?", opts: [
-    { t: "Diseñar las pantallas para que pedir sea claro y rápido", p: {web: 3}, r: {cons: 3, per: 1} },
-    { t: "Programar las reglas de precios, pedidos y lo que ya se acabó", p: {bak: 3}, r: {cons: 3, rig: 2} },
-    { t: "Vigilar que siga en pie a la hora de la comida, cuando todos piden", p: {inf: 3}, r: {inc: 3} },
-    { t: "Preguntarle a quien atiende qué le complica más el día", p: {con: 3, web: 1}, r: {per: 3} }
+    { t: "Diseñar las pantallas para que pedir sea claro y rápido", p: {web: 3}, r: {cons: 3, per: 1}, c: "Te importa que pedir sea claro y rápido para quien usa la app; eso suele pesar mucho hacia producto y desarrollo full-stack." },
+    { t: "Programar las reglas de precios, pedidos y lo que ya se acabó", p: {bak: 3}, r: {cons: 3, rig: 2}, c: "Te interesa programar las reglas que hacen que todo cuadre por dentro; eso suele pesar mucho hacia backend." },
+    { t: "Vigilar que siga en pie a la hora de la comida, cuando todos piden", p: {inf: 3}, r: {inc: 3}, c: "Te ocupa que el sistema aguante cuando más gente lo usa; eso suele pesar mucho hacia infraestructura." },
+    { t: "Preguntarle a quien atiende qué le complica más el día", p: {con: 3, web: 1}, r: {per: 3}, c: "Prefieres preguntar directamente a quien lo vive qué le complica el día; eso suele pesar hacia consultoría y algo hacia producto." }
   ]},
   { q: "La cafetería ya tiene un año de pedidos guardados. ¿Qué te gustaría hacer con ellos?", opts: [
-    { t: "Explicar qué se vendió más cada mes y por qué fue así", p: {dat: 3, inv: 1}, r: {rig: 2, per: 1} },
-    { t: "Predecir cuántas tortas habrá que preparar mañana", p: {ml: 3}, r: {exp: 2, inc: 2} },
-    { t: "Estimar cuánto se pierde un día de lluvia, cuando llegan pocos", p: {rsk: 3, ml: 1}, r: {inc: 3} },
-    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1}, r: {exp: 3, inc: 1} },
-    { t: "Proponerle a la dueña un cambio que le haga ganar más", p: {con: 3, dat: 1}, r: {per: 2, cons: 2} }
+    { t: "Explicar qué se vendió más cada mes y por qué fue así", p: {dat: 3, inv: 1}, r: {rig: 2, per: 1}, c: "Te gusta explicar con cifras qué pasó y por qué, mes a mes; eso suele pesar hacia datos y un poco hacia investigación." },
+    { t: "Predecir cuántas tortas habrá que preparar mañana", p: {ml: 3}, r: {exp: 2, inc: 2}, c: "Te atrae anticipar lo que viene para prepararte con tiempo; eso suele pesar mucho hacia aprendizaje automático." },
+    { t: "Estimar cuánto se pierde un día de lluvia, cuando llegan pocos", p: {rsk: 3, ml: 1}, r: {inc: 3}, c: "Quieres poner número a lo que se pierde cuando algo no sale como esperabas; eso suele pesar mucho hacia riesgos y algo hacia aprendizaje automático." },
+    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1}, r: {exp: 3, inc: 1}, c: "Te gusta buscar reglas generales detrás de cómo elige la gente; eso suele pesar hacia investigación y aprendizaje automático." },
+    { t: "Proponerle a la dueña un cambio que le haga ganar más", p: {con: 3, dat: 1}, r: {per: 2, cons: 2}, c: "Te gusta convertir lo que ves en una propuesta concreta para quien decide; eso suele pesar hacia consultoría y algo hacia datos." }
   ]},
   { q: "Vas a ayudar con el sistema de inscripciones de tu facultad en la semana de altas y bajas. ¿De qué parte te gustaría encargarte?", opts: [
-    { t: "Cuidar que nadie entre con la cuenta de otro ni cambie calificaciones", p: {sec: 3}, r: {rig: 2, inc: 2} },
-    { t: "Lograr que siga funcionando aunque miles entren a la misma hora", p: {inf: 3, bak: 1}, r: {inc: 3, cons: 1} },
-    { t: "Asegurar que las reglas de cupo y horarios se cumplan sin errores", p: {bak: 3}, r: {rig: 3} },
-    { t: "Estimar qué tan probable es una falla y cuánto afectaría", p: {rsk: 3}, r: {inc: 2, rig: 1} }
+    { t: "Cuidar que nadie entre con la cuenta de otro ni cambie calificaciones", p: {sec: 3}, r: {rig: 2, inc: 2}, c: "Piensas en quién podría entrar donde no debe y cómo evitarlo; eso suele pesar mucho hacia seguridad." },
+    { t: "Lograr que siga funcionando aunque miles entren a la misma hora", p: {inf: 3, bak: 1}, r: {inc: 3, cons: 1}, c: "Te interesa que el sistema siga en pie aunque lo usen miles a la vez; eso suele pesar hacia infraestructura y algo hacia backend." },
+    { t: "Asegurar que las reglas de cupo y horarios se cumplan sin errores", p: {bak: 3}, r: {rig: 3}, c: "Te importa que las reglas se cumplan sin errores, una por una; eso suele pesar mucho hacia backend." },
+    { t: "Estimar qué tan probable es una falla y cuánto afectaría", p: {rsk: 3}, r: {inc: 2, rig: 1}, c: "Te interesa calcular qué tan probable es una falla y cuánto costaría; eso suele pesar mucho hacia riesgos." }
   ]},
   { q: "Una tiendita de tu colonia quiere vender más y te pide ayuda. ¿Por dónde empiezas?", opts: [
-    { t: "Platico con la dueña hasta entender cómo funciona su negocio", p: {con: 3}, r: {per: 3} },
-    { t: "Calculo cuánto podría perder si las ventas tardan en llegar", p: {rsk: 3}, r: {inc: 2, rig: 1} },
-    { t: "Le armo una página sencilla donde reciba pedidos en línea", p: {web: 3, bak: 2}, r: {cons: 3} },
-    { t: "Reviso sus ventas de este año para ver qué le conviene vender", p: {dat: 3, con: 1}, r: {rig: 2, exp: 1} }
+    { t: "Platico con la dueña hasta entender cómo funciona su negocio", p: {con: 3}, r: {per: 3}, c: "Empiezas conversando hasta entender cómo funciona el negocio de la otra persona; eso suele pesar mucho hacia consultoría." },
+    { t: "Calculo cuánto podría perder si las ventas tardan en llegar", p: {rsk: 3}, r: {inc: 2, rig: 1}, c: "Antes de actuar quieres saber cuánto podrías perder si las cosas tardan; eso suele pesar mucho hacia riesgos." },
+    { t: "Le armo una página sencilla donde reciba pedidos en línea", p: {web: 3, bak: 2}, r: {cons: 3}, c: "Prefieres resolver con algo concreto que la persona pueda usar pronto; eso suele pesar hacia desarrollo full-stack y backend." },
+    { t: "Reviso sus ventas de este año para ver qué le conviene vender", p: {dat: 3, con: 1}, r: {rig: 2, exp: 1}, c: "Te apoyas en los números del negocio para ver qué conviene; eso suele pesar mucho hacia datos y algo hacia consultoría." }
   ]},
   { q: "En tu próximo proyecto, un asistente de IA hace el primer borrador. ¿Qué parte del trabajo quieres hacer tú?", opts: [
-    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3}, r: {cons: 2, per: 1} },
-    { t: "Ordenar la lógica por dentro para que sea fácil de cambiar", p: {bak: 3}, r: {cons: 3, rig: 2, ia: 2} },
-    { t: "Escoger los ejemplos con los que el programa aprende a predecir", p: {ml: 3, dat: 2}, r: {rig: 2, ia: 3} },
-    { t: "Atacarlo por mi cuenta para encontrar sus huecos antes que otros", p: {sec: 3}, r: {exp: 2, inc: 1, ia: 3} },
-    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3}, r: {exp: 3, rig: 2, inc: 1} }
+    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3}, r: {cons: 2, per: 1}, c: "Quieres que lo que se ve y se siente sea cómodo para quien lo usa; eso suele pesar mucho hacia producto y desarrollo full-stack." },
+    { t: "Ordenar la lógica por dentro para que sea fácil de cambiar", p: {bak: 3}, r: {cons: 3, rig: 2, ia: 2}, c: "Te gusta ordenar la lógica por dentro para que luego sea fácil cambiarla; eso suele pesar mucho hacia backend." },
+    { t: "Escoger los ejemplos con los que el programa aprende a predecir", p: {ml: 3, dat: 2}, r: {rig: 2, ia: 3}, c: "Cuidas con qué ejemplos aprende el programa para predecir bien; eso suele pesar mucho hacia aprendizaje automático y datos." },
+    { t: "Atacarlo por mi cuenta para encontrar sus huecos antes que otros", p: {sec: 3}, r: {exp: 2, inc: 1, ia: 3}, c: "Prefieres probar tú mismo dónde se rompe lo que propone la IA; eso suele pesar mucho hacia seguridad." },
+    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3}, r: {exp: 3, rig: 2, inc: 1}, c: "Te gusta diseñar la prueba que muestre si una idea funciona de verdad; eso suele pesar mucho hacia investigación." }
   ]},
   { q: "Un asistente de IA hace propuestas y alguien debe decidir cuáles se aceptan. ¿Qué te gustaría revisar tú?", opts: [
-    { t: "Si sus predicciones siguen acertando con los datos de este mes", p: {ml: 3, dat: 1}, r: {rig: 2, ia: 3} },
-    { t: "Cuánto costaría equivocarse y si vale la pena el riesgo", p: {rsk: 3, con: 1}, r: {inc: 3, ia: 1} },
-    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1}, r: {per: 2} },
-    { t: "Si los datos en que se basó la propuesta están completos", p: {dat: 3}, r: {rig: 3, ia: 3} }
+    { t: "Si sus predicciones siguen acertando con los datos de este mes", p: {ml: 3, dat: 1}, r: {rig: 2, ia: 3}, c: "Revisas si las predicciones siguen acertando con datos recientes; eso suele pesar hacia aprendizaje automático y algo hacia datos." },
+    { t: "Cuánto costaría equivocarse y si vale la pena el riesgo", p: {rsk: 3, con: 1}, r: {inc: 3, ia: 1}, c: "Pesas cuánto costaría equivocarse antes de aceptar algo; eso suele pesar mucho hacia riesgos y algo hacia consultoría." },
+    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1}, r: {per: 2}, c: "Te fijas en que el cambio no interrumpa a nadie al aplicarlo; eso suele pesar mucho hacia infraestructura y algo hacia backend." },
+    { t: "Si los datos en que se basó la propuesta están completos", p: {dat: 3}, r: {rig: 3, ia: 3}, c: "Revisas que los datos de los que parte la propuesta estén completos; eso suele pesar mucho hacia datos." }
   ]}
 ] }
 };

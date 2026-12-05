@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { ESTACIONES } = require('../js/data-estaciones.js');
 const { LINEAS } = require('../js/data-lineas.js');
-const { AREAS, GLOSS } = require('../js/data-areas.js');
+const { AREAS, GLOSS, SETS } = require('../js/data-areas.js');
 const GETNET = require('./fixtures/getnet-preguntas.json');
 const { glossHits } = require('../js/ui.js');
 const { mapLayout, mapIssues, mapCrossings, mapOverlaps } = require('../js/core.js');
@@ -375,4 +375,19 @@ test('«where», «precisión», «permisos mínimos» y «mínimo permiso» sol
     const donde = ids.filter(id => glossHits([JSON.stringify(ESTACIONES[id])], GLOSS).some(g => g[1] === k));
     assert.deepEqual(donde, esperado[k], k);
   }
+});
+
+test('cada opción v3 tiene una lectura c', () => {
+  const vistas = new Set();
+  let total = 0;
+  SETS[3].qs.forEach((q, i) => q.opts.forEach((o, j) => {
+    const donde = 'v3 pregunta ' + (i + 1) + ' opción ' + (j + 1);
+    assert.equal(typeof o.c, 'string', donde + ': falta c');
+    assert.ok(o.c.length >= 80 && o.c.length <= 180, donde + ': c mide ' + o.c.length);
+    assert.ok(!/\b(eres|no sirves|deberías|mal)\b/i.test(o.c), donde + ': c suena a veredicto');
+    assert.ok(!vistas.has(o.c), donde + ': c repetida');
+    vistas.add(o.c);
+    total++;
+  }));
+  assert.ok(total > 0);
 });
