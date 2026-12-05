@@ -178,14 +178,14 @@ function miniLine(line) {
 // Sellos de las estaciones de la meta: markup sin dibujo todavía (el SVG llega después). Un li por estación.
 function goalStamps(line) {
   var sp = stampsOf(state, LINEAS, ESTACIONES);
-  var ul = el('ul', { class: 'goal-stamps', 'aria-label': 'Sellos de tu meta' });
+  var ul = el('ul', { class: 'goal-stamps', 'aria-labelledby': 'goal-stamps-h' });
   line.stations.forEach(function (id) {
     if (!ESTACIONES[id]) return;
     var kind = sp.stations[id] || 'none';
     var what = kind === 'ink' ? 'sello de tinta' : kind === 'gold' ? 'sello dorado' : 'sin sello';
     ul.append(el('li', { class: kind, 'aria-label': ESTACIONES[id].name + ': ' + what }));
   });
-  return ul;
+  return el('div', null, el('p', { class: 'mono goal-stamps-h', id: 'goal-stamps-h', text: 'Sellos de tu meta' }), ul);
 }
 
 function renderHoy(keep) {
@@ -215,14 +215,14 @@ function renderHoy(keep) {
         left ? 'te ' + (left === 1 ? 'falta 1 estación' : 'faltan ' + left + ' estaciones') : 'ya visitaste todas las estaciones')
     ),
     bar,
-    miniLine(line)
+    miniLine(line),
+    goalStamps(line)
   ));
-  root.append(goalStamps(line));
 
   // Sesión de hoy o «Estás al día»
   var cards = buildSession(state, today, LINEAS, ESTACIONES);
   if (cards.length) {
-    root.append(board('PRÓXIMA SALIDA', [{ lead: 'L' + line.n, text: describeSession(cards, ESTACIONES), tail: cards.length + ' min', color: line.color }], { id: 'hoy-salida-h' }));
+    root.append(board('PRÓXIMA SALIDA', [{ lead: 'L' + line.n, text: describeSession(cards, ESTACIONES), color: line.color }], { id: 'hoy-salida-h' }));
     var cta = el('button', { class: 'session-cta', id: 'hoy-abordar', type: 'button' },
       el('span', { class: 'cta-text' }, el('b', { text: 'Abordar' })),
       el('span', { class: 'go', 'aria-hidden': 'true' }));

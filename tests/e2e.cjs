@@ -2447,7 +2447,11 @@ async function andenScenarios(browser, setStep) {
   assert.ok(desc.length > 0);
   assert.equal(await g.page.textContent('#s-hoy .board .board-text'), desc);
   assert.match(await g.page.textContent('#s-hoy .board .board-lead'), /^L\d+$/);
-  assert.match(await g.page.textContent('#s-hoy .board .board-tail'), /^\d+ min$/);
+  assert.equal(await g.page.locator('#s-hoy .board .board-tail').count(), 0, 'sin cola: el "N min" ya va en el texto');
+  assert.equal(await g.page.evaluate(() => getComputedStyle(document.querySelector('#s-hoy .mini-train')).animationName), 'none', 'movimiento reducido: el tren no se anima');
+  assert.equal(await g.page.locator('#s-hoy article.goal ul.goal-stamps').count(), 1, 'los sellos van dentro de la tarjeta');
+  assert.equal(await g.page.textContent('#goal-stamps-h'), 'Sellos de tu meta');
+  assert.equal(await g.page.getAttribute('#s-hoy ul.goal-stamps', 'aria-labelledby'), 'goal-stamps-h');
   assert.equal((await g.page.textContent('#hoy-abordar')).trim(), 'Abordar');
   assert.ok((await g.page.getAttribute('#hoy-abordar', 'class')).split(' ').indexOf('session-cta') !== -1);
   assert.ok((await g.page.locator('#hoy-abordar').boundingBox()).height >= 44);
