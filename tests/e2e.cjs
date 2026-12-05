@@ -2609,19 +2609,22 @@ async function andenScenarios(browser, setStep) {
   // Estado con Git visitada y una estación (la que elige el tablero) a una respuesta de quedar visitada.
   const stampNearState = () => {
     const st = progressState();
-    // Toda la línea meta vista salvo SQL, que le falta el último ítem (sql.5): la primera tarjeta de la sesión la completa.
+    // Toda la línea meta vista salvo SQL, que le falta el último ítem (sql.5). Dos repasos vencen hoy, así que
+    // sql.5 (la respuesta que da el sello) llega después de ellos.
     ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => {
       for (let n = 0; n < 6; n++) if (id + '.' + n !== 'sql.5') st.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 };
     });
+    st.items['git.0'].due = todayYmd();
+    st.items['datos.0'].due = todayYmd();
     return st;
   };
-  const runToEnd = async (page, beforeFirst) => {
-    let n = 0;
+  // beforeItem(item): se llama justo antes de responder la tarjeta de ese ítem.
+  const runToEnd = async (page, beforeItem, atItem) => {
     while (!(await page.locator('#s-sesion .session-end').count())) {
-      if (beforeFirst && n === 0) await beforeFirst();
+      await page.waitForSelector('#s-sesion .ses-card');
+      if (beforeItem && (await page.getAttribute('#s-sesion .ses-card', 'data-item')) === atItem) { await beforeItem(); beforeItem = null; }
       await answerCard(page, true);
       await nextCard(page);
-      n++;
     }
   };
 
@@ -2632,14 +2635,14 @@ async function andenScenarios(browser, setStep) {
     await S.page.waitForSelector('#s-hoy:not([hidden])');
     await S.page.click('#hoy-abordar');
     await S.page.waitForSelector('#s-sesion .ses-card');
-    // Sincronización a media sesión (antes de la primera respuesta): llega progreso de la nube que visita otra estación; no se cuenta aquí.
+    // Sincronización a media sesión, justo antes de la respuesta que da el sello (sql.5): llega progreso de la nube que visita otra estación; no se cuenta aquí.
     await runToEnd(S.page, async () => {
       await S.page.evaluate(() => {
         const items = {};
         for (let n = 0; n < 6; n++) items['redes.' + n] = { b: 1, due: '2099-01-01', t: 1 };
         commit(mergeState(state, { v: 2, goal: null, goalT: 0, items, days: {} }));
       });
-    });
+    }, 'sql.5');
     const names = await S.page.evaluate(() => ({ sql: ESTACIONES.sql.name, redes: ESTACIONES.redes.name }));
     assert.equal((await S.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + names.sql);
     assert.equal(await S.page.locator('#s-sesion .stamp-new').count(), 1);
@@ -2674,6 +2677,40 @@ async function andenScenarios(browser, setStep) {
   assert.equal(await N.page.locator('#s-sesion #ses-stamp-share').count(), 0);
   assert.deepEqual(N.errors, []);
   await cn.close();
+
+  setStep('anden: solo mejora a oro de una estación ya vista dice «Sello dorado en…»');
+  const cg = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const gs = progressState();
+  for (let n = 0; n < 5; n++) gs.items['git.' + n] = { b: 4, due: addDays(todayYmd(), 9), t: 1 };
+  gs.items['git.5'] = { b: 3, due: todayYmd(), t: 1 };
+  const G = await openHome(cg, { local: JSON.stringify(gs) });
+  await G.page.waitForSelector('#s-hoy:not([hidden])');
+  await G.page.click('#hoy-abordar');
+  await G.page.waitForSelector('#s-sesion .ses-card');
+  await runToEnd(G.page);
+  const gname = await G.page.evaluate(() => ESTACIONES.git.name);
+  assert.equal((await G.page.textContent('#s-sesion h2')).trim(), 'Sello dorado en ' + gname);
+  assert.equal(await G.page.getAttribute('#s-sesion .stamp-new svg[role=img]', 'aria-label'), gname + ': sello dorado');
+  assert.ok(!(await G.page.textContent('#s-sesion h2')).includes('Llegaste'));
+  assert.deepEqual(G.errors, []);
+  await cg.close();
+
+  setStep('anden: más de 3 sellos en una sesión muestran 3 y «y k más» (sesEnd con r.stamps sembrado)');
+  const c4s = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const M = await openHome(c4s, { local: JSON.stringify(progressState()) });
+  await M.page.waitForSelector('#s-hoy:not([hidden])');
+  await M.page.click('#hoy-abordar');
+  await M.page.waitForSelector('#s-sesion .ses-card');
+  // Una sesión real no gana 4 estaciones con 5 tarjetas: se siembra r.stamps y se dibuja el cierre.
+  await M.page.evaluate(() => {
+    sesRun.stamps = ['git', 'datos', 'sql', 'apis', 'redes'].map((id) => ({ kind: 'station', id, level: 'ink', first: true }));
+    sesEnd();
+  });
+  assert.equal(await M.page.locator('#s-sesion .stamp-new').count(), 3);
+  assert.equal((await M.page.textContent('#s-sesion .stamps-more')).trim(), 'y 2 más');
+  assert.equal((await M.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + await M.page.evaluate(() => ESTACIONES.redes.name));
+  assert.deepEqual(M.errors, []);
+  await c4s.close();
 
   setStep('anden: el atajo aprobado en una estación sin ver da sello; fallado, no');
   for (const pass of [true, false]) {

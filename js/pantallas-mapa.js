@@ -638,7 +638,7 @@ function shortcutResult(st, res) {
   card.append(why);
   var won = res.passed && res.stamps && res.stamps.length ? stampsWon(res.stamps) : null;
   if (won) {
-    card.insertBefore(won, why);
+    card.insertBefore(won.node, why);
     card.insertBefore(el('div', { id: 'short-stamp-share' }), why);
   }
   return card;

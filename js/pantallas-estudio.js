@@ -426,11 +426,13 @@ function addStamp(list, n) {
       return list;
     }
   }
-  list.push({ kind: n.kind, id: n.id, level: n.level });
+  list.push({ kind: n.kind, id: n.id, level: n.level, first: n.level === 'ink' }); // first: primer sello de tinta de la estación
   return list;
 }
 
-// Sellos ganados: hasta 3 sellos de estación (+ «y k más») y una pastilla por línea completada. Devuelve null si no hay.
+// Sellos ganados: hasta 3 sellos de estación (+ «y k más») y una pastilla por línea completada.
+// Devuelve null si no hay, o { node, heading }: heading es «Llegaste a {última estación con primer sello}», si no
+// «Sello dorado en {última mejorada a oro}», y null si no hubo sellos de estación.
 function stampsWon(stamps) {
   var sts = stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
   var lns = stamps.filter(function (x) { return x.kind === 'line' && lineById(x.id); });
@@ -444,7 +446,11 @@ function stampsWon(stamps) {
     var ln = lineById(x.id);
     wrap.append(el('span', { class: 'chip stamp-line ' + ln.color, text: 'L' + ln.n + ' completa' }));
   });
-  return wrap;
+  var firsts = sts.filter(function (x) { return x.first; }), golds = sts.filter(function (x) { return x.level === 'gold'; });
+  var heading = null;
+  if (firsts.length) heading = 'Llegaste a ' + ESTACIONES[firsts[firsts.length - 1].id].name;
+  else if (golds.length) heading = 'Sello dorado en ' + ESTACIONES[golds[golds.length - 1].id].name;
+  return { node: wrap, heading: heading };
 }
 
 // Cierra la sesión con la fecha de este momento: el día cuenta como cumplido aunque no se pulse «Terminar».
@@ -556,11 +562,10 @@ function sesEnd() {
     more.addEventListener('click', function () { startSession({ ahead: true }); });
     actions.append(more);
   }
-  var stationStamps = r.stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
   var won = stampsWon(r.stamps);
-  var h = el('h2', { tabindex: '-1', text: stationStamps.length ? 'Llegaste a ' + ESTACIONES[stationStamps[stationStamps.length - 1].id].name : 'Sesión terminada' });
+  var h = el('h2', { tabindex: '-1', text: won && won.heading ? won.heading : 'Sesión terminada' });
   root.append(el('h1', { class: 'sr-only', text: 'Sesión de estudio' }),
-    el('div', { class: 'session-end' }, h, won,
+    el('div', { class: 'session-end' }, h, won ? won.node : null,
       won ? el('div', { id: 'ses-stamp-share' }) : null,
       el('p', { class: 'ses-xp' }, el('span', { text: '+' + r.xp + ' XP' })),
       el('div', { class: 'card' }, rows), actions));
