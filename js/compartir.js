@@ -2,7 +2,8 @@
 // y botones «Compartir …». Todo ocurre en el dispositivo: nunca se dibuja correo, nombre ni fecha.
 // drawCard es síncrona y determinista (mismo card y mismo tamaño, mismo dibujo); la usa también tools/ para las vistas previas.
 // card: { type: 'result', area } | { type: 'stamp', station, level: 'ink'|'gold' }
-//     | { type: 'passport', count, total, lines: [lineId…] } | { type: 'line', line, pct }
+//     | { type: 'passport', count, total, lines: [lineId…] } | { type: 'line', line, pct, noPct? }
+// (noPct: true dibuja el anillo lleno y «L#» al centro, sin porcentaje: lo usan las vistas previas, que no llevan nada personal)
 
 // Luminancia aproximada de un color #rgb o #rrggbb (0 si no se entiende).
 function cardLum(hex) {
@@ -290,12 +291,17 @@ function drawCard(card, w, h) {
     ctx.lineWidth = 36 * k; ctx.strokeStyle = C.muted; ctx.globalAlpha = 0.25;
     ctx.beginPath(); ctx.arc(gcx, gcy, gs * 0.38, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.strokeStyle = lcol; ctx.lineCap = 'round';
+    if (card.noPct) pct = 100;
     if (pct > 0) { ctx.beginPath(); ctx.arc(gcx, gcy, gs * 0.38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); ctx.stroke(); }
     ctx.lineCap = 'butt';
     ctx.fillStyle = C.ink; ctx.font = head(Math.round(gs * 0.24)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(pct + '%', gcx, gcy - gs * 0.02);
-    ctx.font = mono(Math.round(gs * 0.05)); ctx.fillStyle = C.muted;
-    ctx.fillText('LISTO PARA APLICAR', gcx, gcy + gs * 0.14);
+    if (card.noPct) {
+      ctx.fillText(ln ? 'L' + ln.n : 'L', gcx, gcy);
+    } else {
+      ctx.fillText(pct + '%', gcx, gcy - gs * 0.02);
+      ctx.font = mono(Math.round(gs * 0.05)); ctx.fillStyle = C.muted;
+      ctx.fillText('LISTO PARA APLICAR', gcx, gcy + gs * 0.14);
+    }
     ctx.textBaseline = 'alphabetic';
     var lt = ln ? ln.title : String(card.line);
     fit = cardFit(ctx, lt, head, (wide ? 54 : 88) * k, 28 * k, txt.w, 3);

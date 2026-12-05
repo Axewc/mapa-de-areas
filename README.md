@@ -299,6 +299,12 @@ Si el proyecto de Vercel de este sitio está conectado a este repositorio, despl
 
 Para usarlo en un subdominio de bersama.dev, agrega el dominio al proyecto en Vercel y crea el registro DNS que Vercel indique en el proveedor donde administras bersama.dev.
 
+### Vistas previas al compartir
+
+Los enlaces que se comparten (`/r/<área>`, `/s/<estación>`, `/l/<línea>`) apuntan a páginas estáticas que ya vienen generadas y commiteadas: `r/`, `s/`, `l/`, las imágenes de 1200 × 630 en `og/` y `vercel.json` (`cleanUrls`). Cada página lleva título, descripción e imagen para WhatsApp o X, no se indexa y redirige a `/?ref=…`. No llevan nada personal (las líneas se dibujan sin porcentaje).
+
+La dirección del sitio está en `SITE_URL`, en `js/core.js` (hoy provisional: `https://mapa-de-areas.vercel.app`). Cuando haya dominio, cámbiala ahí, corre `node tools/generar-compartir.mjs` y commitea lo que cambie. Haz lo mismo si cambias datos de áreas, estaciones o líneas, o el dibujo de las tarjetas. El generador usa Playwright, es idempotente (dos corridas seguidas no cambian nada) y `tests/content.test.mjs` revisa que no falte ni sobre ningún archivo.
+
 ### Antes de que lo usen los alumnos
 
 1. En Supabase, Authentication, URL Configuration, agrega la URL final del sitio en Redirect URLs. No cambies el Site URL, porque lo usa el laboratorio.

@@ -2438,6 +2438,35 @@ async function andenScenarios(browser, setStep) {
   assert.deepEqual(h.errors, []);
   await c4.close();
 
+  setStep('anden: la página de vista previa s/sql redirige a /?ref=s-sql y muestra el aviso');
+  const cPv = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ROOT = path.resolve(__dirname, '..');
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+  // Un origen http falso que sirve el repositorio como Vercel con cleanUrls: /s/sql -> s/sql.html y / -> index.html.
+  await cPv.route('http://local.test/**', (route) => {
+    let p = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (p === '/') p = '/index.html';
+    let f = path.join(ROOT, p);
+    if (!path.extname(f) && fs.existsSync(f + '.html')) f += '.html';
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: 'no' });
+    return route.fulfill({ status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+  const pv = await cPv.newPage();
+  const pvErrors = [];
+  pv.on('pageerror', (e) => pvErrors.push(e.message));
+  await setupRoutes(pv);
+  await pv.emulateMedia({ reducedMotion: 'reduce' });
+  await pv.goto('http://local.test/s/sql.html');
+  await pv.waitForURL('http://local.test/?ref=s-sql');
+  await pv.waitForSelector('#ref-banner');
+  assert.equal((await pv.textContent('#ref-banner')).trim(), 'Alguien selló SQL. ¿Y tú?');
+  assert.deepEqual(pvErrors, []);
+  const pv2 = await cPv.newPage();
+  await setupRoutes(pv2);
+  await pv2.goto('http://local.test/s/sql');
+  await pv2.waitForURL('http://local.test/?ref=s-sql');
+  await cPv.close();
+
   setStep('anden: Hoy con PRÓXIMA SALIDA, Abordar, tren y sellos de la meta');
   const c5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const g = await openHome(c5, { local: JSON.stringify(progressState()) });

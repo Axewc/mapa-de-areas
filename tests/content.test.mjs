@@ -376,3 +376,60 @@ test('«where», «precisión», «permisos mínimos» y «mínimo permiso» sol
     assert.deepEqual(donde, esperado[k], k);
   }
 });
+
+// Vistas previas por enlace (tools/generar-compartir.mjs): r/, s/, l/ y og/ se generan y se commitean.
+const fs = require('node:fs');
+const path = require('node:path');
+const { SITE_URL, shareUrl, lineForArea } = require('../js/core.js');
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const metaOf = (html, prop) => {
+  const m = new RegExp('<meta (?:property|name)="' + prop + '" content="([^"]*)">').exec(html);
+  return m ? unesc(m[1]) : null;
+};
+const previews = [
+  ...Object.keys(AREAS).filter(id => lineForArea(id, LINEAS) !== null).map(id => ({ kind: 'r', id, title: AREAS[id].name, desc: AREAS[id].short })),
+  ...ids.map(id => ({ kind: 's', id, title: 'Sello: ' + ESTACIONES[id].name, desc: ESTACIONES[id].plain })),
+  ...LINEAS.map(l => ({ kind: 'l', id: l.id, title: 'L' + l.n + ' · ' + l.title + ' · ' + l.company, desc: l.summary }))
+];
+
+test('vistas previas: una página y una imagen por área con línea, estación y línea', () => {
+  assert.equal(previews.length, Object.keys(AREAS).filter(id => lineForArea(id, LINEAS) !== null).length + ids.length + LINEAS.length);
+  for (const p of previews) {
+    const ref = p.kind + '-' + p.id;
+    const file = path.join(ROOT, p.kind, p.id + '.html');
+    assert.ok(fs.existsSync(file), file);
+    const html = fs.readFileSync(file, 'utf8');
+    assert.match(html, /^<!doctype html>/i, ref);
+    assert.ok(html.includes('<html lang="es-MX">'), ref);
+    assert.ok(html.includes('<meta name="robots" content="noindex">'), ref);
+    assert.equal(metaOf(html, 'og:title'), p.title, ref);
+    assert.equal(metaOf(html, 'og:description'), p.desc, ref);
+    assert.ok(metaOf(html, 'og:title').length > 0, ref);
+    assert.equal(metaOf(html, 'og:image'), SITE_URL + '/og/' + ref + '.png', ref);
+    assert.equal(metaOf(html, 'og:url'), shareUrl({ kind: p.kind, id: p.id }), ref);
+    assert.equal(metaOf(html, 'og:type'), 'website', ref);
+    assert.equal(metaOf(html, 'og:locale'), 'es_MX', ref);
+    assert.equal(metaOf(html, 'twitter:card'), 'summary_large_image', ref);
+    assert.ok(html.includes('<meta http-equiv="refresh" content="0; url=/?ref=' + ref + '">'), ref);
+    assert.ok(html.includes('<a href="/?ref=' + ref + '">'), ref);
+    assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(html), 'sin correos: ' + ref);
+    const png = fs.readFileSync(path.join(ROOT, 'og', ref + '.png'));
+    assert.equal(png.slice(1, 4).toString(), 'PNG', ref);
+    assert.equal(png.readUInt32BE(16), 1200, ref);
+    assert.equal(png.readUInt32BE(20), 630, ref);
+  }
+});
+
+test('vistas previas: no sobra ningún archivo en r/, s/, l/ ni og/', () => {
+  for (const kind of ['r', 's', 'l']) {
+    const want = previews.filter(p => p.kind === kind).map(p => p.id + '.html').sort();
+    assert.deepEqual(fs.readdirSync(path.join(ROOT, kind)).sort(), want, kind);
+  }
+  const want = previews.map(p => p.kind + '-' + p.id + '.png').sort();
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'og')).sort(), want);
+});
+
+test('vercel.json es JSON con cleanUrls', () => {
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).cleanUrls, true);
+});
