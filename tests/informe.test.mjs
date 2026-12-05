@@ -133,7 +133,7 @@ test('toda área tiene proyectos suficientes', () => {
 // ---- radarSvg ----
 const { radarSvg } = require('../js/informe.js');
 const NUEVE = ['Web', 'Ciencia de datos y aprendizaje automático', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
-const SEIS = RASGOS.map(r => r.nom);
+const SEIS = RASGOS.map(r => r.name);
 const cuenta = (s, re) => (s.match(re) || []).length;
 
 test('radarSvg: 9 ejes y 1 serie', () => {
@@ -177,11 +177,43 @@ test('radarSvg: escapa etiqueta y ejes', () => {
   assert.ok(!s.includes('<B>'));
 });
 
-test('radarSvg: etiquetas largas en dos líneas con elipsis y bien formado', () => {
-  const s = radarSvg({ ejes: NUEVE, series: [{ valores: NUEVE.map(() => 50), trazo: 'solido', color: '#000' }], tam: 300, etiqueta: 'x' });
-  const largo = s.match(/<text [^>]*>(?:(?!<\/text>).)*aprendizaje(?:(?!<\/text>).)*<\/text>/)[0];
-  assert.equal(cuenta(largo, /<tspan /g), 2);
-  assert.ok(largo.includes('…'));
+// Cuadro estimado de cada <text>: 0.55 × fuente por carácter.
+function cajas(s, f) {
+  const out = [];
+  (s.match(/<text [^>]*>.*?<\/text>/g) || []).forEach(t => {
+    const x = Number(t.match(/ x="([\d.-]+)"/)[1]);
+    let y = Number(t.match(/ y="([\d.-]+)"/)[1]);
+    const anc = t.match(/text-anchor="(\w+)"/)[1];
+    const ls = [...t.matchAll(/<tspan [^>]*dy="([\d.-]+)"[^>]*>(.*?)<\/tspan>/g)];
+    const ancho = Math.max(...ls.map(m => m[2].length)) * 0.55 * f;
+    const x0 = anc === 'start' ? x : anc === 'end' ? x - ancho : x - ancho / 2;
+    let yy = y; ls.forEach(m => { yy += Number(m[1]); });
+    out.push({ x0, x1: x0 + ancho, y0: y - f, y1: yy + f * 0.25, texto: ls.map(m => m[2]).join(' ') });
+  });
+  return out;
+}
+
+test('radarSvg: nombres reales completos, sin elipsis y dentro del viewBox', () => {
+  [[Object.keys(AREAS).map(k => AREAS[k].name), 300], [RASGOS.map(r => r.name), 260]].forEach(([ejes, tam]) => {
+    const s = radarSvg({ ejes, series: [{ valores: ejes.map(() => 50), trazo: 'solido', color: '#000' }], tam, etiqueta: 'x' });
+    assert.ok(!s.includes('…'));
+    const vb = s.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+    const cs = cajas(s, 11);
+    assert.equal(cs.length, ejes.length);
+    cs.forEach((c, i) => {
+      assert.equal(c.texto, ejes[i]);
+      assert.ok(c.x0 >= 0 && c.x1 <= Number(vb[1]) && c.y0 >= 0 && c.y1 <= Number(vb[2]), ejes[i]);
+    });
+    // sin solapes entre etiquetas
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j];
+      assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, a.texto + ' / ' + b.texto);
+    }
+  });
+});
+
+test('radarSvg: etiquetas bien formadas', () => {
+  const s = radarSvg({ ejes: Object.keys(AREAS).map(k => AREAS[k].name), series: [{ valores: Object.keys(AREAS).map(() => 50), trazo: 'solido', color: '#000' }], tam: 300, etiqueta: 'x' });
   const abre = {}, cierra = {};
   (s.match(/<[a-z]+/g) || []).forEach(t => { const n = t.slice(1); abre[n] = (abre[n] || 0) + 1; });
   (s.match(/<\/[a-z]+>/g) || []).forEach(t => { const n = t.slice(2, -1); cierra[n] = (cierra[n] || 0) + 1; });

@@ -9,26 +9,38 @@
   }
   function num(n) { return Math.round(n * 100) / 100; }
 
-  var MAX_LINEA = 20;
+  var OBJETIVO = 18, MAX_LINEAS = 3;
 
-  function cortar(s) {
-    return s.length > MAX_LINEA ? s.slice(0, MAX_LINEA - 1) + '…' : s;
-  }
-
-  // Parte una etiqueta de más de 14 caracteres en dos líneas equilibradas.
+  // Parte una etiqueta de más de 14 caracteres en 2 o 3 líneas equilibradas,
+  // cortando solo en espacios y sin truncar nada.
   function partir(txt) {
     txt = String(txt);
     if (txt.length <= 14) return [txt];
-    var pal = txt.split(' ');
-    if (pal.length < 2) return [cortar(txt)];
-    var mejor = null, mejorMax = Infinity, i, a, b, m;
-    for (i = 1; i < pal.length; i++) {
-      a = pal.slice(0, i).join(' ');
-      b = pal.slice(i).join(' ');
-      m = Math.max(a.length, b.length);
-      if (m < mejorMax) { mejorMax = m; mejor = [a, b]; }
-    }
-    return [cortar(mejor[0]), cortar(mejor[1])];
+    var pal = txt.split(' '), n = pal.length;
+    var k = Math.min(MAX_LINEAS, Math.max(2, Math.ceil(txt.length / OBJETIVO)), n);
+    if (n < 2) return [txt];
+    // Programación dinámica: reparte las palabras en k líneas minimizando la línea más larga.
+    var len = function (i, j) { return pal.slice(i, j).join(' ').length; };
+    var memo = {};
+    var mejor = function (i, r) {
+      var key = i + ':' + r;
+      if (memo[key]) return memo[key];
+      var res;
+      if (r === 1) res = { max: len(i, n), cortes: [] };
+      else {
+        res = { max: Infinity, cortes: [] };
+        for (var j = i + 1; j <= n - r + 1; j++) {
+          var sub = mejor(j, r - 1), m = Math.max(len(i, j), sub.max);
+          if (m < res.max) res = { max: m, cortes: [j].concat(sub.cortes) };
+        }
+      }
+      memo[key] = res;
+      return res;
+    };
+    var cortes = mejor(0, k).cortes, out = [], ini = 0, c;
+    for (c = 0; c < cortes.length; c++) { out.push(pal.slice(ini, cortes[c]).join(' ')); ini = cortes[c]; }
+    out.push(pal.slice(ini).join(' '));
+    return out;
   }
 
   function radarSvg(o) {
@@ -38,7 +50,9 @@
     var maxLen = 0;
     lineas.forEach(function (ls) { ls.forEach(function (l) { if (l.length > maxLen) maxLen = l.length; }); });
     var mx = maxLen * 0.55 * f + gap + 4;
-    var my = 2 * lh + gap + 4;
+    var maxL = 1;
+    lineas.forEach(function (ls) { if (ls.length > maxL) maxL = ls.length; });
+    var my = maxL * lh + gap + 4;
     var W = num(o.tam + 2 * mx), H = num(o.tam + 2 * my);
     var cx = W / 2, cy = H / 2;
     var ang = function (i) { return -Math.PI / 2 + 2 * Math.PI * i / n; };
@@ -84,5 +98,4 @@
 
   INF.radarSvg = radarSvg;
   if (typeof module !== 'undefined') module.exports = INF;
-  else if (typeof window !== 'undefined') window.Informe = INF;
 })();
