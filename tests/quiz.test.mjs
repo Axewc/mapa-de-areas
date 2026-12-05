@@ -247,6 +247,9 @@ test('traitScores: respuestas vacías o inválidas dan 0', () => {
   assert.equal(t.length, 6);
   assert.deepEqual(t.map(x => x.key), RKEYS);
   for (const x of t) assert.equal(x.pct, 0);
+  const fuera = traitScores([9, -1, 0, 0, 0, 0, 0, 0], 3);
+  assert.equal(fuera.length, 6);
+  for (const x of fuera) assert.ok(Number.isInteger(x.pct) && x.pct >= 0 && x.pct <= 100, x.key);
 });
 test('areaTraitProfile es determinista y tiene un rasgo > 50', () => {
   for (const k of KEYS) {

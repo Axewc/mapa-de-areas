@@ -364,11 +364,11 @@ var SETS = {
     { t: "Entender bien a la persona que lo tiene y qué necesita", p: {con: 3, web: 1}, r: {per: 3} }
   ]},
   { q: "Un programa que hiciste deja de funcionar y un asistente de IA te propone un arreglo. ¿Qué haces primero?", opts: [
-    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1}, r: {rig: 2, ia: 1} },
+    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1}, r: {rig: 2, inc: 2, ia: 1} },
     { t: "Leo el arreglo línea por línea para ver si la lógica cuadra", p: {bak: 3}, r: {rig: 3, ia: 3} },
     { t: "Me fijo si el arreglo deja abierta una puerta que antes estaba cerrada", p: {sec: 3, bak: 1}, r: {rig: 2, ia: 2} },
-    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3}, r: {exp: 3, ia: 1} },
-    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3}, r: {per: 2, ia: 1} }
+    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3}, r: {exp: 3, inc: 2, ia: 1} },
+    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3}, r: {per: 2} }
   ]},
   { q: "Tu equipo va a hacer una app para pedir comida en la cafetería de la escuela. ¿Qué parte te gustaría tomar?", opts: [
     { t: "Diseñar las pantallas para que pedir sea claro y rápido", p: {web: 3}, r: {cons: 3, per: 1} },
@@ -380,7 +380,7 @@ var SETS = {
     { t: "Explicar qué se vendió más cada mes y por qué fue así", p: {dat: 3, inv: 1}, r: {rig: 2, per: 1} },
     { t: "Predecir cuántas tortas habrá que preparar mañana", p: {ml: 3}, r: {exp: 2, inc: 2} },
     { t: "Estimar cuánto se pierde un día de lluvia, cuando llegan pocos", p: {rsk: 3, ml: 1}, r: {inc: 3} },
-    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1}, r: {exp: 3} },
+    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1}, r: {exp: 3, inc: 1} },
     { t: "Proponerle a la dueña un cambio que le haga ganar más", p: {con: 3, dat: 1}, r: {per: 2, cons: 2} }
   ]},
   { q: "Vas a ayudar con el sistema de inscripciones de tu facultad en la semana de altas y bajas. ¿De qué parte te gustaría encargarte?", opts: [
@@ -396,16 +396,16 @@ var SETS = {
     { t: "Reviso sus ventas de este año para ver qué le conviene vender", p: {dat: 3, con: 1}, r: {rig: 2, exp: 1} }
   ]},
   { q: "En tu próximo proyecto, un asistente de IA hace el primer borrador. ¿Qué parte del trabajo quieres hacer tú?", opts: [
-    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3}, r: {cons: 2, per: 1, ia: 1} },
+    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3}, r: {cons: 2, per: 1} },
     { t: "Ordenar la lógica por dentro para que sea fácil de cambiar", p: {bak: 3}, r: {cons: 3, rig: 2, ia: 2} },
     { t: "Escoger los ejemplos con los que el programa aprende a predecir", p: {ml: 3, dat: 2}, r: {rig: 2, ia: 3} },
     { t: "Atacarlo por mi cuenta para encontrar sus huecos antes que otros", p: {sec: 3}, r: {exp: 2, inc: 1, ia: 3} },
-    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3}, r: {exp: 3, rig: 2, ia: 1} }
+    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3}, r: {exp: 3, rig: 2, inc: 1} }
   ]},
   { q: "Un asistente de IA hace propuestas y alguien debe decidir cuáles se aceptan. ¿Qué te gustaría revisar tú?", opts: [
     { t: "Si sus predicciones siguen acertando con los datos de este mes", p: {ml: 3, dat: 1}, r: {rig: 2, ia: 3} },
     { t: "Cuánto costaría equivocarse y si vale la pena el riesgo", p: {rsk: 3, con: 1}, r: {inc: 3, ia: 1} },
-    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1}, r: {per: 2, ia: 1} },
+    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1}, r: {per: 2} },
     { t: "Si los datos en que se basó la propuesta están completos", p: {dat: 3}, r: {rig: 3, ia: 3} }
   ]}
 ] }
