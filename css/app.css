@@ -729,4 +729,5 @@ a.vacante { color: var(--ink); font-weight: 600; text-underline-offset: 3px; dis
 .share-act .btn { width: 100%; }
 .share-status { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; }
 .share-status:empty { display: none; }
+.share-url { color: var(--ink); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #pas-share, #ses-stamp-share, #short-stamp-share { display: block; }

@@ -335,8 +335,9 @@ function cardRef(card) {
 }
 
 function cardName(card) {
-  var ref = cardRef(card);
-  return 'mapa-' + card.type + '-' + (ref ? ref.id : card.area || card.type) + '.png';
+  var ref = cardRef(card), id = ref ? ref.id : card.area;
+  if (id) return 'mapa-' + card.type + '-' + id + '.png';
+  return card.type === 'passport' ? 'mapa-pasaporte.png' : 'mapa-' + card.type + '.png';
 }
 
 function cardText(card) {
@@ -364,6 +365,14 @@ function prepareCard(card) {
   }, function () { return null; });
 }
 
+// Copia el enlace al portapapeles. Resuelve true si se copió y false si no hay portapapeles o falló.
+function copyLink(url) {
+  var p = null;
+  try { p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url) : null; } catch (e) { p = null; }
+  if (!p || typeof p.then !== 'function') return Promise.resolve(false);
+  return p.then(function () { return true; }, function () { return false; });
+}
+
 // Envía una tarjeta ya preparada. navigator.share se llama de inmediato (sin esperar nada antes), para no perder la
 // activación del toque en Safari. Resuelve 'shared' | 'downloaded' | 'cancelled'. statusEl es una región aria-live.
 function sendCard(prep, statusEl) {
@@ -376,11 +385,17 @@ function sendCard(prep, statusEl) {
     a.href = obj; a.download = prep.name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(obj); }, 4000);
-    try { var p = navigator.clipboard && navigator.clipboard.writeText(prep.url); if (p && p.catch) p.catch(function () {}); } catch (e) { /* sin portapapeles: solo se descarga */ }
-    say('Imagen descargada y enlace copiado.');
-    return 'downloaded';
+    // El estado dice lo que pasó de verdad: si no se pudo copiar, se muestra el enlace para copiarlo a mano.
+    return copyLink(prep.url).then(function (ok) {
+      if (ok) say('Imagen descargada y enlace copiado.');
+      else if (statusEl) {
+        statusEl.textContent = 'Imagen descargada. Copia el enlace: ';
+        statusEl.append(el('span', { class: 'share-url', text: prep.url }));
+      }
+      return 'downloaded';
+    });
   };
-  if (!canShare) return Promise.resolve(download());
+  if (!canShare) return download();
   return navigator.share({ files: [prep.file], url: prep.url, text: prep.text }).then(function () { return 'shared'; }, function (e) {
     if (e && e.name === 'AbortError') return 'cancelled';
     return download();

@@ -437,8 +437,15 @@ function stampsWon(stamps) {
   var sts = stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
   var lns = stamps.filter(function (x) { return x.kind === 'line' && lineById(x.id); });
   if (!sts.length && !lns.length) return null;
+  var firsts = sts.filter(function (x) { return x.first; }), golds = sts.filter(function (x) { return x.level === 'gold'; });
+  var heading = null;
+  if (firsts.length) heading = 'Llegaste a ' + ESTACIONES[firsts[firsts.length - 1].id].name;
+  else if (golds.length) heading = 'Sello dorado en ' + ESTACIONES[golds[golds.length - 1].id].name;
+  // La estación del encabezado es la del sello que se comparte, y va primero entre los sellos dibujados.
+  var shown = firsts.length ? firsts[firsts.length - 1] : golds.length ? golds[golds.length - 1] : null;
+  var drawn = shown ? [shown].concat(sts.filter(function (x) { return x !== shown; })) : sts;
   var wrap = el('div', { class: 'stamps-won' });
-  sts.slice(0, 3).forEach(function (x) {
+  drawn.slice(0, 3).forEach(function (x) {
     wrap.append(el('div', { class: 'stamp-new' }, stampSvg(x.id, x.level, { size: 96 })));
   });
   if (sts.length > 3) wrap.append(el('p', { class: 'stamps-more', text: 'y ' + (sts.length - 3) + ' más' }));
@@ -446,12 +453,6 @@ function stampsWon(stamps) {
     var ln = lineById(x.id);
     wrap.append(el('span', { class: 'chip stamp-line ' + ln.color, text: 'L' + ln.n + ' completa' }));
   });
-  var firsts = sts.filter(function (x) { return x.first; }), golds = sts.filter(function (x) { return x.level === 'gold'; });
-  var heading = null;
-  if (firsts.length) heading = 'Llegaste a ' + ESTACIONES[firsts[firsts.length - 1].id].name;
-  else if (golds.length) heading = 'Sello dorado en ' + ESTACIONES[golds[golds.length - 1].id].name;
-  // La estación del encabezado es la del sello que se comparte.
-  var shown = firsts.length ? firsts[firsts.length - 1] : golds.length ? golds[golds.length - 1] : null;
   return { node: wrap, heading: heading, share: shown ? { type: 'stamp', station: shown.id, level: shown.level } : null };
 }
 
@@ -568,7 +569,7 @@ function sesEnd() {
   var h = el('h2', { tabindex: '-1', text: won && won.heading ? won.heading : 'Sesión terminada' });
   root.append(el('h1', { class: 'sr-only', text: 'Sesión de estudio' }),
     el('div', { class: 'session-end' }, h, won ? won.node : null,
-      won ? el('div', { id: 'ses-stamp-share' }, won.share ? shareButton('Compartir sello', won.share) : null) : null,
+      won && won.share ? el('div', { id: 'ses-stamp-share' }, shareButton('Compartir sello', won.share)) : null,
       el('p', { class: 'ses-xp' }, el('span', { text: '+' + r.xp + ' XP' })),
       el('div', { class: 'card' }, rows), actions));
   sesFocus(h);

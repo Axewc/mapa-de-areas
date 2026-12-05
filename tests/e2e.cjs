@@ -141,10 +141,12 @@ async function finishAllRight(page) {
 // haya scroll horizontal y, con SHOTS_DIR, guarda {ancho}-{tema}-{pantalla}.png. Los errores de JS de cada página fallan la prueba.
 async function visualPass(browser, viewport, colorScheme) {
   const tag = viewport.width + '-' + colorScheme;
+  const BOARD_SCREENS = ['entrada', 'hoy', 'hoy-l6']; // pantallas con tablero: la revisión de ≥ 44 px no pasa con cero renglones
   const shoot = async (page, name) => {
     await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
     assert.ok(await page.evaluate(noHScroll), 'scroll horizontal en ' + name + ' (' + tag + ')');
     const rows = await page.evaluate(() => Array.from(document.querySelectorAll('.board-row')).filter((r) => r.offsetParent !== null).map((r) => r.getBoundingClientRect().height));
+    if (BOARD_SCREENS.indexOf(name) !== -1) assert.ok(rows.length >= 1, 'sin renglones del tablero en ' + name + ' (' + tag + ')');
     rows.forEach((h) => assert.ok(h >= 44, 'renglón del tablero de ' + Math.round(h) + ' px en ' + name + ' (' + tag + ')'));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, tag + '-' + name + '.png'), fullPage: true, animations: 'disabled' });
   };
@@ -285,6 +287,7 @@ async function visualPass(browser, viewport, colorScheme) {
   await S.page.click('#hoy-abordar');
   await finishAllRight(S.page);
   await S.page.waitForSelector('#s-sesion .session-end svg[role=img]');
+  assert.equal((await S.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + await S.page.evaluate(() => ESTACIONES.sql.name), 'encabezado del cierre con sello (' + tag + ')');
   await shoot(S.page, 'sesion-cierre-sello');
   assert.deepEqual(S.errors, [], 'errores de JS en el cierre con sello (' + tag + ')');
   await ctxS.close();
@@ -2763,9 +2766,25 @@ async function andenScenarios(browser, setStep) {
   });
   assert.equal(await M.page.locator('#s-sesion .stamp-new').count(), 3);
   assert.equal((await M.page.textContent('#s-sesion .stamps-more')).trim(), 'y 2 más');
-  assert.equal((await M.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + await M.page.evaluate(() => ESTACIONES.redes.name));
+  const redesName = await M.page.evaluate(() => ESTACIONES.redes.name);
+  assert.equal((await M.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + redesName);
+  const drawnM = await M.page.$$eval('#s-sesion .stamp-new svg[role=img]', (ns) => ns.map((n) => n.getAttribute('aria-label')));
+  assert.ok(drawnM[0].indexOf(redesName + ':') === 0, 'la estación del encabezado va primero entre los sellos dibujados: ' + drawnM.join(' | '));
   assert.deepEqual(M.errors, []);
   await c4s.close();
+
+  setStep('anden: un cierre con solo un sello de línea no deja un espacio vacío para compartir');
+  const c1l = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const L1 = await openHome(c1l, { local: JSON.stringify(progressState()) });
+  await L1.page.waitForSelector('#s-hoy:not([hidden])');
+  await L1.page.click('#hoy-abordar');
+  await L1.page.waitForSelector('#s-sesion .ses-card');
+  await L1.page.evaluate(() => { sesRun.stamps = [{ kind: 'line', id: state.goal, level: 'ink', first: true }]; sesEnd(); });
+  assert.equal(await L1.page.locator('#s-sesion .stamp-line').count(), 1);
+  assert.equal(await L1.page.locator('#s-sesion #ses-stamp-share').count(), 0, 'sin sello de estación no hay espacio para compartir');
+  assert.equal((await L1.page.textContent('#s-sesion h2')).trim(), 'Sesión terminada');
+  assert.deepEqual(L1.errors, []);
+  await c1l.close();
 
   setStep('anden: el atajo aprobado en una estación sin ver da sello; fallado, no');
   for (const pass of [true, false]) {
@@ -2832,7 +2851,7 @@ async function andenScenarios(browser, setStep) {
   await cx1.close();
 
   setStep('anden: sin navigator.share se descarga el PNG y se avisa');
-  const cx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const cx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   await cx2.addInitScript(shareStub('none'));
   const X2 = await openHome(cx2, { quiz: QUIZ_OK });
   await X2.page.waitForSelector('#s-result:not([hidden])');
@@ -2841,9 +2860,32 @@ async function andenScenarios(browser, setStep) {
   assert.equal(dl.suggestedFilename(), 'mapa-result-' + area2 + '.png');
   await X2.page.waitForFunction(() => document.querySelector('#s-result .share-status').textContent !== '');
   assert.equal(await X2.page.textContent('#s-result .share-status'), 'Imagen descargada y enlace copiado.');
+  assert.equal(await X2.page.evaluate(() => navigator.clipboard.readText()), (await X2.page.evaluate(() => SITE_URL)) + '/r/' + area2, 'el enlace sí quedó copiado');
   assert.equal(await X2.page.getAttribute('#s-result .share-status', 'aria-live'), 'polite');
   assert.deepEqual(X2.errors, []);
   await cx2.close();
+
+  setStep('anden: si copiar el enlace falla, se avisa solo la descarga y se muestra el enlace para copiarlo a mano');
+  for (const how of ['reject', 'none']) {
+    const cx2b = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    await cx2b.addInitScript(shareStub('none'));
+    await cx2b.addInitScript((h) => {
+      if (h === 'none') Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      else navigator.clipboard.writeText = () => Promise.reject(new DOMException('sin activación', 'NotAllowedError'));
+    }, how);
+    const X2b = await openHome(cx2b, { quiz: QUIZ_OK });
+    await X2b.page.waitForSelector('#s-result:not([hidden])');
+    const area2b = await resultArea(X2b.page);
+    await Promise.all([X2b.page.waitForEvent('download'), X2b.page.click('#s-result button:has-text("Compartir resultado")')]);
+    await X2b.page.waitForFunction(() => document.querySelector('#s-result .share-status').textContent !== '');
+    const url2b = (await X2b.page.evaluate(() => SITE_URL)) + '/r/' + area2b;
+    assert.equal(await X2b.page.textContent('#s-result .share-status'), 'Imagen descargada. Copia el enlace: ' + url2b, how);
+    assert.equal(await X2b.page.textContent('#s-result .share-status .share-url'), url2b, how);
+    assert.ok(!(await X2b.page.textContent('#s-result .share-status')).includes('copiado'), how);
+    assert.equal(await X2b.page.evaluate(noHScroll), true, how);
+    assert.deepEqual(X2b.errors, [], how);
+    await cx2b.close();
+  }
 
   setStep('anden: cancelar la hoja de compartir (AbortError) no descarga ni escribe estado');
   const cx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
@@ -2882,7 +2924,7 @@ async function andenScenarios(browser, setStep) {
   const shp = await X4.page.evaluate(() => ({ s: window.__shares[1], site: SITE_URL, lines: LINEAS.map((l) => l.id), stamped: Object.keys(stampsOf(state, LINEAS, ESTACIONES).lines) }));
   assert.equal(shp.s.type, 'image/png');
   assert.equal(shp.s.w, 1080);
-  assert.ok(/^mapa-passport-.+\.png$/.test(shp.s.name), shp.s.name);
+  assert.equal(shp.s.name, shp.stamped.length ? 'mapa-passport-' + shp.stamped[0] + '.png' : 'mapa-pasaporte.png', 'nombre del archivo del pasaporte');
   assert.ok(shp.s.url.indexOf(shp.site) === 0);
   assert.equal(shp.s.url, shp.stamped.length ? shp.site + '/l/' + shp.stamped[0] : shp.site, 'ref del pasaporte');
   assert.deepEqual(X4.errors, []);
