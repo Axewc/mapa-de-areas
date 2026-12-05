@@ -771,12 +771,12 @@ function scoreAnswers(answers, v) {
 
 // Rasgos de estilo de trabajo (solo cuestionario v3). Cada opción lleva r: {rasgo: 1 a 3}.
 var RASGOS = [
-  { key: 'per', name: 'Trato con personas', short: 'Te gusta entender a quien usa lo que haces y trabajar con otros.' },
-  { key: 'cons', name: 'Construir', short: 'Disfrutas armar cosas que funcionen y dejarlas bien hechas.' },
-  { key: 'exp', name: 'Explorar', short: 'Te atrae investigar lo que aún no se sabe y probar ideas.' },
-  { key: 'rig', name: 'Rigor', short: 'Revisas con cuidado, detalle por detalle, antes de dar algo por bueno.' },
-  { key: 'inc', name: 'Calma ante la incertidumbre', short: 'Te sientes cómodo cuando algo puede fallar y te toca vigilarlo o medirlo.' },
-  { key: 'ia', name: 'Criterio frente a la IA', short: 'Revisas lo que propone la IA en lugar de aceptarlo sin más.' }
+  { key: 'per', name: 'Trato con personas', nom: 'trato con personas', short: 'Te gusta entender a quien usa lo que haces y trabajar con otros.' },
+  { key: 'cons', name: 'Construir', nom: 'construcción', short: 'Disfrutas armar cosas que funcionen y dejarlas bien hechas.' },
+  { key: 'exp', name: 'Explorar', nom: 'exploración', short: 'Te atrae investigar lo que aún no se sabe y probar ideas.' },
+  { key: 'rig', name: 'Rigor', nom: 'rigor', short: 'Revisas con cuidado, detalle por detalle, antes de dar algo por bueno.' },
+  { key: 'inc', name: 'Calma ante la incertidumbre', nom: 'calma ante la incertidumbre', short: 'Te sientes cómodo cuando algo puede fallar y te toca vigilarlo o medirlo.' },
+  { key: 'ia', name: 'Criterio frente a la IA', nom: 'criterio frente a la IA', short: 'Revisas lo que propone la IA en lugar de aceptarlo sin más.' }
 ];
 
 var MAXR = {};

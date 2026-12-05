@@ -8,7 +8,7 @@ const { AREAS, RASGOS } = require('../js/data-areas.js');
 const { LINEAS } = require('../js/data-lineas.js');
 const { ESTACIONES } = require('../js/data-estaciones.js');
 const core = require('../js/core.js');
-const { traitGap, informeReading, stationStatus, referenceLine, informePlan, tutorQuestions, emptyState, itemIds } = core;
+const { lineForArea, traitGap, informeReading, stationStatus, referenceLine, informePlan, tutorQuestions, emptyState, itemIds } = core;
 
 const mk = (vals) => RASGOS.map((r, i) => ({ key: r.key, pct: vals[i] }));
 const ranked = (a, b) => [{ key: a, pct: 80 }, { key: b, pct: 60 }];
@@ -25,7 +25,7 @@ test('informeReading: con y sin brecha', () => {
   const a = informeReading(ranked('web', 'bak'), mine, mk([50, 80, 60, 10, 10, 10]), AREAS, RASGOS);
   assert.equal(a.length, 3);
   assert.ok(a[2].includes('suele usar más'));
-  assert.ok(a[1].includes(RASGOS[2].name) && a[1].includes(RASGOS[0].name));
+  assert.ok(a[1].includes(RASGOS[2].nom) && a[1].includes(RASGOS[0].nom));
   const b = informeReading(ranked('web', 'bak'), mine, mine, AREAS, RASGOS);
   assert.equal(b[2], 'Tu perfil de rasgos se parece al del área.');
 });
@@ -75,4 +75,57 @@ test('tutorQuestions', () => {
   assert.equal(min.length, 3);
   assert.equal(min[2], '¿Qué te llamó la atención de este informe?');
   assert.equal(tutorQuestions(r, gap, null, AREAS, RASGOS).length, 3);
+});
+
+test('informeReading usa nom y respeta el orden de RASGOS en empates', () => {
+  const mine = mk([50, 50, 50, 10, 10, 10]);
+  const a = informeReading(ranked('web', 'bak'), mine, mk([50, 50, 50, 10, 10, 90]), AREAS, RASGOS);
+  assert.equal(a[1], 'En rasgos, destacas en ' + RASGOS[0].nom + ' y ' + RASGOS[1].nom + '.');
+  assert.equal(a[2], 'El área suele usar más ' + RASGOS[5].nom + '.');
+});
+
+test('tutorQuestions: pregunta de brecha con nom', () => {
+  const q = tutorQuestions(ranked('web', 'bak'), { key: 'exp', diff: 30 }, null, AREAS, RASGOS);
+  assert.equal(q[2], 'Donde más me alejo del perfil del área es en exploración: ¿qué actividad lo trabaja?');
+});
+
+test('referenceLine: meta igual a la sugerida', () => {
+  const r = ranked('bak', 'web');
+  const sug = core.suggestLine(r, LINEAS).line;
+  const x = referenceLine({ ...emptyState(), goal: sug }, r, LINEAS);
+  assert.equal(x.fromGoal, true); assert.equal(x.line, sug); assert.equal(x.suggested, sug);
+});
+
+test('referenceLine: inv sugiere la línea de la siguiente área con línea', () => {
+  const r = [{ key: 'inv', pct: 90 }, { key: 'bak', pct: 50 }, { key: 'web', pct: 40 }];
+  assert.equal(referenceLine(emptyState(), r, LINEAS).suggested, lineForArea('bak', LINEAS));
+});
+
+test('informePlan d60 y d90', () => {
+  const line = LINEAS.find(l => l.id === 'edar-dev-jr');
+  const r = ranked('bak', 'web');
+  const p = informePlan(emptyState(), line, r, AREAS, ESTACIONES);
+  assert.ok(p.d60[0].includes(AREAS.bak.projects.find(x => x.t.includes('2 semanas')).n));
+  assert.ok(p.d60.includes('Haz esta pregunta a alguien del área: ' + AREAS.bak.ask));
+  const rest = line.stations.slice(2).map(id => ESTACIONES[id].name);
+  rest.forEach(n => assert.ok(p.d90.join('|').includes(n)));
+  assert.ok(p.d90.join('|').includes(AREAS.web.projects[0].n));
+  const done = emptyState();
+  line.stations.slice(2).forEach(id => itemIds(ESTACIONES[id]).forEach(i => { done.items[i] = { b: 1 }; }));
+  assert.ok(informePlan(done, line, r, AREAS, ESTACIONES).d90.includes('Repasa las estaciones de la línea.'));
+});
+
+test('informePlan: d30 y d60 nunca repiten proyecto', () => {
+  const mkA = (ts) => ({ ask: 'q', projects: ts.map((t, i) => ({ n: 'P' + i, d: '', t })) });
+  const areas = { a: mkA(['1 semana', '1 mes', '3 semanas']), b: mkA(['1 mes']) };
+  const r = [{ key: 'a', pct: 9 }, { key: 'b', pct: 8 }];
+  const p = informePlan(emptyState(), null, r, areas, ESTACIONES);
+  assert.ok(p.d30[0].includes('P0') && p.d60[0].includes('P1'));
+  const areas2 = { a: mkA(['2 semanas', '1 semana']), b: mkA(['1 mes']) };
+  const q = informePlan(emptyState(), null, r, areas2, ESTACIONES);
+  assert.ok(q.d30[0] !== q.d60[0]);
+});
+
+test('toda área tiene proyectos suficientes', () => {
+  Object.keys(AREAS).forEach(k => assert.ok(AREAS[k].projects.length >= 2));
 });

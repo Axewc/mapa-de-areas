@@ -259,3 +259,7 @@ test('areaTraitProfile es determinista y tiene un rasgo > 50', () => {
     assert.ok(Math.max(...a.map(x => x.pct)) > 50, k);
   }
 });
+
+test('cada RASGO tiene nom en minúscula inicial', () => {
+  for (const r of dataAreas.RASGOS) assert.match(r.nom, /^[a-zá-úñ]/);
+});

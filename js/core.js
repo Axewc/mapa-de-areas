@@ -757,7 +757,7 @@ function suggestLine(ranked, lines) {
 
 // ---------- Reglas del informe ----------
 function rasgoName(rasgos, key) {
-  for (var i = 0; i < rasgos.length; i++) if (rasgos[i].key === key) return rasgos[i].name;
+  for (var i = 0; i < rasgos.length; i++) if (rasgos[i].key === key) return rasgos[i].nom;
   return key;
 }
 
@@ -803,9 +803,12 @@ function referenceLine(state, ranked, lines) {
 function informePlan(state, lineObj, ranked, areas, stations) {
   var a1 = areas[ranked[0].key], a2 = areas[ranked[1].key];
   var p1 = a1.projects || [], p2 = a2.projects || [];
-  var pick = function (list, token, fallbackIdx) {
-    for (var i = 0; i < list.length; i++) if (list[i].t.indexOf(token) !== -1) return list[i];
-    return list[fallbackIdx] || null;
+  var pick = function (list, token, fallbackIdx, skip) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i] !== skip && list[i].t.indexOf(token) !== -1) return list[i];
+    if (list[fallbackIdx] && list[fallbackIdx] !== skip) return list[fallbackIdx];
+    for (i = 0; i < list.length; i++) if (list[i] !== skip) return list[i];
+    return null;
   };
   var pend = [];
   if (lineObj) {
@@ -818,7 +821,7 @@ function informePlan(state, lineObj, ranked, areas, stations) {
   var a = pick(p1, 'fin de semana', 0);
   if (a) d30.push('Proyecto: ' + a.n + ' (' + a.t + ').');
   for (var j = 0; j < pend.length && j < 2; j++) d30.push('Estación: ' + pend[j].name + '.');
-  var b = pick(p1, '2 semanas', 1);
+  var b = pick(p1, '2 semanas', 1, a);
   if (b) d60.push('Proyecto: ' + b.n + ' (' + b.t + ').');
   d60.push('Haz esta pregunta a alguien del área: ' + a1.ask);
   if (lineObj) {
@@ -833,7 +836,7 @@ function tutorQuestions(ranked, gap, refLine, areas, rasgos) {
   var n1 = areas[ranked[0].key].name, n2 = areas[ranked[1].key].name;
   var q = ['¿Qué materias o proyectos de la carrera me acercan a ' + n1 + '?',
     '¿Conoces a alguien en ' + n1 + ' o ' + n2 + ' con quien pueda platicar?'];
-  if (gap) q.push('Mi rasgo más lejos del área es ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad lo trabaja?');
+  if (gap) q.push('Donde más me alejo del perfil del área es en ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad lo trabaja?');
   if (refLine) q.push('¿Qué opinas de ' + refLine.title + ' como meta para los próximos meses?');
   if (q.length < 3) q.push('¿Qué te llamó la atención de este informe?');
   return q.slice(0, 4);
