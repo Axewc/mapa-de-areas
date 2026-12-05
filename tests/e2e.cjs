@@ -47,7 +47,7 @@ async function setupRoutes(page) {
 const noHScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 // Abre el sitio. Por defecto sin sesión (la primera visita normal).
-// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion }.
+// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion, query (texto que se añade a la URL, p. ej. '?ref=r-dat') }.
 // `local` es el texto que se guarda en localStorage antes de cargar (null: no se toca); `quiz`, lo mismo para «mapa.quiz».
 // Sin `motion`, la página prefiere movimiento reducido: las transiciones entre pantallas terminan en uno o dos cuadros.
 async function openHome(context, opts) {
@@ -76,7 +76,7 @@ async function openHome(context, opts) {
     local: o.local === undefined ? null : o.local, quiz: o.quiz === undefined ? null : o.quiz, key: KEY });
   if (!o.motion) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (o.clock) await page.clock.setFixedTime(new Date(o.clock));
-  await page.goto(INDEX_URL);
+  await page.goto(INDEX_URL + (o.query || ''));
   await page.waitForSelector('#s-entrada:not([hidden]), #s-hoy:not([hidden]), #s-descubre:not([hidden]), #s-result:not([hidden])');
   return { page, errors };
 }
@@ -2373,6 +2373,72 @@ async function mapa3dScenarios(browser, setStep) {
   await ctx.close();
 }
 
+// Tablero de andén: SALIDAS en la entrada y aviso de ?ref (Tarea 2 de «Andén y Pasaporte»).
+async function andenScenarios(browser, setStep) {
+  setStep('anden: SALIDAS en la entrada');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { page, errors } = await openHome(ctx);
+  assert.equal(await page.textContent('#s-entrada .board .board-title'), 'SALIDAS');
+  assert.equal(await page.locator('#s-entrada .board button.board-row').count(), 2);
+  assert.match(await page.textContent('#s-entrada button.board-row#door-quiz'), /No sé qué área me va/);
+  assert.match(await page.textContent('#s-entrada button.board-row#door-goal'), /Ya sé qué quiero/);
+  for (const id of ['#door-quiz', '#door-goal']) {
+    const box = await page.locator(id).boundingBox();
+    assert.ok(box.height >= 44, id + ' mide ' + box.height);
+  }
+  const chips = await page.evaluate(() => Array.from(document.querySelectorAll('#s-entrada .line-strip li')).map((li) => ({ c: li.className, a: li.getAttribute('aria-label'), t: li.textContent })));
+  assert.equal(chips.length, 12);
+  chips.forEach((c, i) => {
+    assert.ok(c.c.split(' ').indexOf('l' + (i + 1)) !== -1, 'clase l' + (i + 1));
+    assert.match(c.a, new RegExp('^L' + (i + 1) + ' · .+'));
+    assert.equal(c.t, 'L' + (i + 1));
+  });
+  assert.equal(await page.locator('#ref-banner').count(), 0, 'sin ?ref no hay aviso');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.board-row').length && Array.from(document.querySelectorAll('.board-row')).every((r) => r.getAnimations().length === 0)), true, 'movimiento reducido: sin animaciones en el tablero');
+  await page.click('#door-goal');
+  await page.waitForSelector('#s-pick:not([hidden])');
+  await page.click('#s-pick .topnav button:has-text("← Volver")');
+  await page.waitForSelector('#s-entrada:not([hidden])');
+  await page.click('#door-quiz');
+  await page.waitForSelector('#s-quiz:not([hidden]) .opt');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  setStep('anden: ?ref=r-dat muestra el aviso, abre el cuestionario y no guarda nada');
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const r = await openHome(c2, { query: '?ref=r-dat' });
+  assert.equal((await r.page.textContent('#ref-banner')).trim(), 'Alguien salió Analítica e ingeniería de datos. ¿Y tú?');
+  assert.equal(await r.page.getAttribute('#ref-banner', 'role'), 'status');
+  assert.equal(await r.page.locator('.board #ref-banner').count(), 1);
+  const stored = await r.page.evaluate(() => JSON.stringify(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+  assert.ok(!/ref/i.test(stored), 'nada de ref en localStorage: ' + stored);
+  await r.page.click('#ref-quiz');
+  await r.page.waitForSelector('#s-quiz:not([hidden]) .opt');
+  assert.equal(await r.page.locator('#ref-banner').count(), 0, 'el aviso se quita al navegar');
+  await r.page.click('#back');
+  await r.page.waitForSelector('#s-entrada:not([hidden])');
+  assert.equal(await r.page.locator('#ref-banner').count(), 0, 'no vuelve tras navegar');
+  assert.deepEqual(r.errors, []);
+  await c2.close();
+
+  setStep('anden: ?ref inválido no muestra aviso ni lanza errores');
+  for (const q of ['?ref=s-nada', '?ref=%3Cscript%3E']) {
+    const c3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const b = await openHome(c3, { query: q });
+    assert.equal(await b.page.locator('#ref-banner').count(), 0, q);
+    assert.deepEqual(b.errors, [], q);
+    await c3.close();
+  }
+
+  setStep('anden: con meta, el aviso sale en Hoy');
+  const c4 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const h = await openHome(c4, { local: JSON.stringify(goalOnly()), query: '?ref=s-sql' });
+  await h.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal((await h.page.textContent('#s-hoy #ref-banner')).trim(), 'Alguien selló SQL. ¿Y tú?');
+  assert.deepEqual(h.errors, []);
+  await c4.close();
+}
+
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).
 const QUIZ_OK = JSON.stringify({ v: 3, t: 1762905600000, answers: [0, 0, 0, 0, 0, 0, 0, 0] });
 async function entradaScenarios(browser, setStep) {
@@ -2581,6 +2647,7 @@ async function main() {
     if (process.env.E2E_ONLY === 'cdn') { await cdnScenarios(browser, (t) => { step = t; }); console.log('e2e (solo cdn): OK'); return; }
     if (process.env.E2E_ONLY === 'shared') { await sharedStateScenarios(browser, (t) => { step = t; }); console.log('e2e (solo shared): OK'); return; }
     if (process.env.E2E_ONLY === 'entrada') { await entradaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo entrada): OK'); return; }
+    if (process.env.E2E_ONLY === 'anden') { await andenScenarios(browser, (t) => { step = t; }); console.log('e2e (solo anden): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
@@ -3072,6 +3139,8 @@ async function main() {
     await ctxB.close();
 
     await entradaScenarios(browser, (t) => { step = t; });
+
+    await andenScenarios(browser, (t) => { step = t; });
 
     await descubreScenarios(browser, (t) => { step = t; });
 

@@ -225,6 +225,27 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .door-s { grid-column: 1; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
 .door .go { grid-column: 2; grid-row: 1 / span 2; font-size: 1.3rem; }
 
+/* Tablero de salidas: panel oscuro con texto mono amarillo. Reutilizable (board() en js/ui.js). */
+.board { background: var(--ink); color: var(--mark); font-family: var(--f-mono); border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; }
+.board-title { font-family: var(--f-mono); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.18em; margin: 0 0 8px; color: var(--mark); }
+.board-rows { list-style: none; margin: 0; padding: 0; }
+.board-row { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; row-gap: 2px; align-items: baseline; width: 100%; min-height: 44px; padding: 10px 0;
+  text-align: left; color: var(--mark); background: none; border: 0; border-top: 1px solid rgba(255, 226, 122, 0.25); border-radius: 0; font: inherit; }
+.board-rows li:first-child .board-row { border-top: 0; }
+button.board-row { cursor: pointer; }
+button.board-row:hover .board-text { text-decoration: underline; text-underline-offset: 3px; }
+button.board-row:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.board-lead { font-weight: 600; letter-spacing: 0.05em; }
+.board-text { font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
+.board-tail { grid-column: 2; color: #C4CCC7; font-size: 0.85rem; line-height: 1.4; }
+.board .l1, .board .l2, .board .l3, .board .l4, .board .l5, .board .l6, .board .l7, .board .l8, .board .l9, .board .l10, .board .l11, .board .l12 { border-left: 4px solid var(--lc); padding-left: 10px; }
+.ref-board p { margin: 0 0 4px; font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.ref-board .ref-go { display: block; width: auto; margin-top: 4px; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; border-top: 0; font-weight: 600; }
+:root[data-theme="dark"] .board { background: #0B0F0E; border: 1px solid var(--line); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .board { background: #0B0F0E; border: 1px solid var(--line); } }
+.line-strip { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.line-strip li { font-family: var(--f-mono); font-size: 0.75rem; font-weight: 600; color: var(--ink); background: var(--panel); border: 2px solid var(--lc); border-radius: 999px; padding: 2px 8px; line-height: 1.4; }
+
 /* Barra inferior */
 .tabbar { position: fixed; z-index: 10; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 560px;
   background: var(--panel); border-top: 1.5px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr);
@@ -451,6 +472,10 @@ table.prog th.num { text-align: right; }
 ::view-transition-group(tabbar) { animation: none; } /* la barra no cambia entre pantallas: sin fundido de 250 ms por defecto */
 @media (prefers-reduced-motion: no-preference) {
   .notice { animation: notice-in 0.18s ease-out; }
+  .board.flap .board-row { animation: flap-in 0.42s ease-out both; transform-origin: 50% 0; }
+  .board.flap li:nth-child(2) .board-row { animation-delay: 0.12s; }
+  .board.flap li:nth-child(3) .board-row { animation-delay: 0.24s; }
+  .board.flap li:nth-child(n+4) .board-row { animation-delay: 0.36s; }
   .fb { animation: fb-in 0.2s ease-out; }
   .ses-xp span { animation: xp-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
   .session-cta, .ses-next { transition: transform 0.08s, box-shadow 0.08s; }
@@ -463,6 +488,7 @@ table.prog th.num { text-align: right; }
   html:active-view-transition-type(backward)::view-transition-old(root) { animation: vt-out-right 0.22s ease-out both; }
   html:active-view-transition-type(backward)::view-transition-new(root) { animation: vt-in-left 0.22s ease-out both; }
 }
+@keyframes flap-in { 0% { opacity: 0; transform: rotateX(-90deg); } 60% { opacity: 1; transform: rotateX(12deg); } 100% { opacity: 1; transform: rotateX(0); } }
 @keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vt-out-left { to { opacity: 0; translate: -24px 0; } }
 @keyframes vt-in-right { from { opacity: 0; translate: 24px 0; } }

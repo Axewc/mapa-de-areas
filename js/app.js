@@ -167,7 +167,20 @@ function renderInicio() {
 // Pantalla inicial.
 if (bootLoad.warning === 'sin-almacenamiento') showNotice('Este navegador no deja guardar progreso. Funciona, pero no se conservará al cerrar.');
 else if (bootLoad.warning === 'estado-invalido') showNotice('Tu progreso guardado no se pudo leer, así que empezamos de cero.');
+var REF = parseRef(location.search, AREAS, ESTACIONES, LINEAS); // se lee una vez; nunca se guarda ni se envía
 renderInicio();
+showRefBanner();
+
+// Aviso de quien llega por un enlace compartido (?ref): arriba de la pantalla de arranque, hasta la primera navegación.
+function showRefBanner() {
+  if (!REF || !screens[currentScreen]) return;
+  refBanner = el('section', { class: 'board ref-board' },
+    el('p', { id: 'ref-banner', role: 'status', text: refHeadline(REF, AREAS, ESTACIONES, LINEAS) }),
+    el('button', { class: 'board-row ref-go', id: 'ref-quiz', type: 'button', text: 'Hacer el cuestionario' }));
+  refBanner.querySelector('#ref-quiz').addEventListener('click', function () { withDir('forward', function () { startQuiz(); }); });
+  refBannerScreen = currentScreen;
+  screens[currentScreen].prepend(refBanner);
+}
 
 // Sesión: se consulta cuando el cliente real está listo. Si la biblioteca llega después, se conecta entonces.
 function bootAuth() {

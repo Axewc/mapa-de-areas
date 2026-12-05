@@ -83,12 +83,19 @@ function withDir(dir, fn) {
   try { fn(); } finally { navDir = prev; }
 }
 
+var refBanner = null, refBannerScreen = null;
+
 // Cambia de pantalla. keep: no regresa al inicio de la página (para volver a dibujar la misma pantalla).
 // dir ('forward' | 'backward', o el de withDir): con View Transitions, el cambio se anima en esa dirección; sin dir,
 // con keep o sin soporte, cambia al instante.
 // Foco: si el cambio vino de la barra inferior, se queda en su botón; si no, pasa al título de la pantalla.
 // Al redibujar (keep) solo se mueve si el elemento enfocado de esa pantalla desapareció.
 function show(name, keep, dir) {
+  // El aviso de ?ref vive solo en la pantalla de arranque: al redibujarla sigue ahí; en cualquier otra navegación se quita.
+  if (refBanner) {
+    if (keep && name === refBannerScreen && screens[name]) screens[name].prepend(refBanner);
+    else { refBanner.remove(); refBanner = null; refBannerScreen = null; }
+  }
   var first = currentScreen === null;
   var fromTab = tabNav;
   currentScreen = name;
@@ -134,6 +141,29 @@ function paintScreen(name, keep, first, fromTab) {
     if (again) again.focus({ preventScroll: true });
     else focusHeading(screens[name]);
   } else if (!first && (!fromTab || NO_TABBAR[name])) focusHeading(screens[name]);
+}
+
+// Tablero de salidas. rows: [{ lead, text, tail?, color?, onClick?, id? }]. Con onClick la fila es un botón (≥ 44 px).
+// opts: { id (del título), flap (cada fila aparece con un giro, solo con movimiento permitido) }.
+function board(title, rows, opts) {
+  var o = opts || {};
+  var list = el('ul', { class: 'board-rows' });
+  rows.forEach(function (r) {
+    var kids = [el('span', { class: 'board-lead', text: r.lead }), el('span', { class: 'board-text', text: r.text })];
+    if (r.tail) kids.push(el('span', { class: 'board-tail', text: r.tail }));
+    var a = { class: 'board-row' + (r.color ? ' ' + r.color : '') };
+    if (r.id) a.id = r.id;
+    var row;
+    if (r.onClick) {
+      a.type = 'button';
+      row = el.apply(null, ['button', a].concat(kids));
+      row.addEventListener('click', r.onClick);
+    } else row = el.apply(null, ['div', a].concat(kids));
+    list.append(el('li', null, row));
+  });
+  var t = el('h2', { class: 'board-title', text: title });
+  if (o.id) t.id = o.id;
+  return el('section', { class: 'board' + (o.flap ? ' flap' : ''), 'aria-labelledby': o.id || null }, t, list);
 }
 
 // Aviso discreto: uno a la vez, se cierra solo a los 6 s o con su botón. #notices es role="status".
