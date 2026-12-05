@@ -2437,6 +2437,87 @@ async function andenScenarios(browser, setStep) {
   assert.equal((await h.page.textContent('#s-hoy #ref-banner')).trim(), 'Alguien selló SQL. ¿Y tú?');
   assert.deepEqual(h.errors, []);
   await c4.close();
+
+  setStep('anden: Hoy con PRÓXIMA SALIDA, Abordar, tren y sellos de la meta');
+  const c5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const g = await openHome(c5, { local: JSON.stringify(progressState()) });
+  await g.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await g.page.textContent('#s-hoy .board-title'), 'PRÓXIMA SALIDA');
+  const desc = await g.page.evaluate(() => describeSession(buildSession(state, todayYmd(), LINEAS, ESTACIONES), ESTACIONES));
+  assert.ok(desc.length > 0);
+  assert.equal(await g.page.textContent('#s-hoy .board .board-text'), desc);
+  assert.match(await g.page.textContent('#s-hoy .board .board-lead'), /^L\d+$/);
+  assert.match(await g.page.textContent('#s-hoy .board .board-tail'), /^\d+ min$/);
+  assert.equal((await g.page.textContent('#hoy-abordar')).trim(), 'Abordar');
+  assert.ok((await g.page.getAttribute('#hoy-abordar', 'class')).split(' ').indexOf('session-cta') !== -1);
+  assert.ok((await g.page.locator('#hoy-abordar').boundingBox()).height >= 44);
+  assert.equal(await g.page.locator('#s-hoy .mini-nodes .mini-train').count(), 1);
+  assert.equal(await g.page.getAttribute('#s-hoy .mini-train', 'aria-hidden'), 'true');
+  assert.equal(await g.page.locator('#s-hoy .node.now .mini-train').count(), 1, 'el tren va en la estación actual');
+  const st = await g.page.evaluate(() => {
+    const ln = lineById(state.goal), sp = stampsOf(state, LINEAS, ESTACIONES);
+    return ln.stations.filter((id) => ESTACIONES[id]).map((id) => (sp.stations[id] || 'none') + '|' + ESTACIONES[id].name);
+  });
+  const lis = await g.page.evaluate(() => Array.from(document.querySelectorAll('#s-hoy ul.goal-stamps li')).map((li) => li.className + '|' + li.getAttribute('aria-label')));
+  assert.equal(lis.length, st.length);
+  st.forEach((x, i) => {
+    const [k, name] = x.split('|');
+    assert.equal(lis[i], k + '|' + name + ': ' + (k === 'ink' ? 'sello de tinta' : k === 'gold' ? 'sello dorado' : 'sin sello'));
+  });
+  assert.ok(lis.some((x) => x.indexOf('ink|') === 0), 'Git tiene sello de tinta');
+  assert.equal(await g.page.evaluate(noHScroll), true);
+  await g.page.click('#hoy-abordar');
+  await g.page.waitForSelector('#s-sesion:not([hidden])');
+  assert.deepEqual(g.errors, []);
+  await c5.close();
+
+  setStep('anden: Hoy sin sesión no tiene tablero; con todo hecho el tren llegó');
+  const c6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const d = await openHome(c6, { local: JSON.stringify(allDoneState()) });
+  await d.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await d.page.locator('#s-hoy .mini-train').count(), 0);
+  assert.equal(await d.page.locator('#s-hoy .mini-nodes .node:last-child.arrived').count(), 1);
+  assert.equal(await d.page.locator('#s-hoy .mini-nodes .node:last-child .mini-parked').count(), 1);
+  assert.equal(await d.page.locator('#s-hoy .board').count(), 0);
+  assert.equal(await d.page.locator('#hoy-abordar').count(), 0);
+  assert.equal(await d.page.locator('#s-hoy .uptodate h2').textContent(), 'Estás al día');
+  assert.equal(await d.page.locator('#s-hoy .goal-stamps li.gold').count() > 0, true);
+  assert.deepEqual(d.errors, []);
+  await c6.close();
+
+  setStep('anden: Elegir meta como lista de salidas');
+  const c7 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pk = await openHome(c7, { local: JSON.stringify(progressState()) });
+  await pk.page.waitForSelector('#s-hoy:not([hidden])');
+  await pk.page.evaluate(() => renderPick());
+  await pk.page.waitForSelector('#s-pick .line-card');
+  const cards = await pk.page.evaluate(() => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES);
+    return Array.from(document.querySelectorAll('#s-pick button.line-card')).map((c) => {
+      const dots = c.querySelector('.lc-dots');
+      const line = LINEAS.filter((l) => c.querySelector('.lbadge').textContent === 'L' + l.n)[0];
+      const ids = line.stations.filter((id) => ESTACIONES[id]);
+      const k = ids.filter((id) => sp.stations[id]).length;
+      return { dots: !!dots, n: dots ? dots.querySelectorAll('.dot').length : -1, want: ids.length,
+        ink: dots ? dots.querySelectorAll('.dot.ink').length : -1, gold: dots ? dots.querySelectorAll('.dot.gold').length : -1,
+        wantInk: ids.filter((id) => sp.stations[id] === 'ink').length, wantGold: ids.filter((id) => sp.stations[id] === 'gold').length,
+        aria: dots && dots.getAttribute('aria-label'), label: k + ' de ' + ids.length + ' estaciones con sello',
+        txt: c.textContent, title: line.title, company: line.company, level: line.level };
+    });
+  });
+  assert.equal(cards.length, 12);
+  cards.forEach((c) => {
+    assert.ok(c.dots);
+    assert.equal(c.n, c.want);
+    assert.equal(c.ink, c.wantInk);
+    assert.equal(c.gold, c.wantGold);
+    assert.equal(c.aria, c.label);
+    assert.ok(c.txt.indexOf(c.title) !== -1 && c.txt.indexOf(c.company) !== -1 && c.txt.indexOf(c.level) !== -1);
+  });
+  assert.ok(cards.some((c) => c.ink > 0), 'alguna línea con sello');
+  assert.equal(await pk.page.evaluate(noHScroll), true);
+  assert.deepEqual(pk.errors, []);
+  await c7.close();
 }
 
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).
@@ -2685,7 +2766,7 @@ async function main() {
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#s-hoy h1')).outlineStyle), 'none', 'el título enfocado no dibuja aro');
     assert.match(await page.textContent('#s-hoy'), /0%/);
     assert.match(await page.textContent('#s-hoy'), /te faltan 5 estaciones/);
-    assert.match(await page.textContent('#s-hoy .session-cta'), /5 min · 5 pasos nuevos de Git y más/);
+    assert.match(await page.textContent('#s-hoy .board-text'), /5 min · 5 pasos nuevos de Git y más/);
     assert.equal(await page.isVisible('#tabbar'), true);
     assert.equal(await page.getAttribute('#tabbar [data-tab=hoy]', 'aria-current'), 'page');
     assert.equal(await page.locator('#s-hoy .week li').count(), 7);
@@ -2847,7 +2928,7 @@ async function main() {
     await page.clock.setFixedTime(new Date('2026-11-11T10:00:00'));
     await page.reload();
     await page.waitForSelector('#s-hoy:not([hidden])');
-    assert.match(await page.textContent('#s-hoy .session-cta'), /repaso/);
+    assert.match(await page.textContent('#s-hoy .board-text'), /repaso/);
     await page.click('#s-hoy .session-cta');
     await page.waitForSelector('#s-sesion .ses-card.question');
     const day2 = await finishAllRight(page);
