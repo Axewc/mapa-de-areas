@@ -595,10 +595,12 @@ function shortcutCard(st) {
   });
   check.addEventListener('click', function () {
     if (answers[0] === null || answers[1] === null || estShortcut) return;
+    var before = stampsOf(state, LINEAS, ESTACIONES);
     var r = applyShortcut(state, st, answers, todayYmd(), Date.now());
     commit(r.state);
+    var won = r.passed ? newStamps(before, stampsOf(state, LINEAS, ESTACIONES)) : [];
     syncNow();
-    estShortcut = { id: st.id, answers: answers.slice(), passed: r.passed };
+    estShortcut = { id: st.id, answers: answers.slice(), passed: r.passed, stamps: won };
     openEstacion(st.id, null, true);
     var h = screens.estacion.querySelector('.shortcut-result h2');
     if (h) h.focus({ preventScroll: false });
@@ -634,6 +636,11 @@ function shortcutResult(st, res) {
       el('p', { class: 'why', text: q.why })));
   });
   card.append(why);
+  var won = res.passed && res.stamps && res.stamps.length ? stampsWon(res.stamps) : null;
+  if (won) {
+    card.insertBefore(won, why);
+    card.insertBefore(el('div', { id: 'short-stamp-share' }), why);
+  }
   return card;
 }
 

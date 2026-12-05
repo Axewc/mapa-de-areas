@@ -2604,6 +2604,99 @@ async function andenScenarios(browser, setStep) {
   assert.equal(await pk.page.evaluate(noHScroll), true);
   assert.deepEqual(pk.errors, []);
   await c7.close();
+
+  // --- Tarea 5: «Llegaste a…» al cerrar la sesión y al pasar el atajo ---
+  // Estado con Git visitada y una estación (la que elige el tablero) a una respuesta de quedar visitada.
+  const stampNearState = () => {
+    const st = progressState();
+    // Toda la línea meta vista salvo SQL, que le falta el último ítem (sql.5): la primera tarjeta de la sesión la completa.
+    ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => {
+      for (let n = 0; n < 6; n++) if (id + '.' + n !== 'sql.5') st.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 };
+    });
+    return st;
+  };
+  const runToEnd = async (page, beforeFirst) => {
+    let n = 0;
+    while (!(await page.locator('#s-sesion .session-end').count())) {
+      if (beforeFirst && n === 0) await beforeFirst();
+      await answerCard(page, true);
+      await nextCard(page);
+      n++;
+    }
+  };
+
+  setStep('anden: sesión que visita una estación nueva dice «Llegaste a…» con sello de tinta');
+  for (const motion of [false, true]) {
+    const cs = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const S = await openHome(cs, { motion, local: JSON.stringify(stampNearState()) });
+    await S.page.waitForSelector('#s-hoy:not([hidden])');
+    await S.page.click('#hoy-abordar');
+    await S.page.waitForSelector('#s-sesion .ses-card');
+    // Sincronización a media sesión (antes de la primera respuesta): llega progreso de la nube que visita otra estación; no se cuenta aquí.
+    await runToEnd(S.page, async () => {
+      await S.page.evaluate(() => {
+        const items = {};
+        for (let n = 0; n < 6; n++) items['redes.' + n] = { b: 1, due: '2099-01-01', t: 1 };
+        commit(mergeState(state, { v: 2, goal: null, goalT: 0, items, days: {} }));
+      });
+    });
+    const names = await S.page.evaluate(() => ({ sql: ESTACIONES.sql.name, redes: ESTACIONES.redes.name }));
+    assert.equal((await S.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + names.sql);
+    assert.equal(await S.page.locator('#s-sesion .stamp-new').count(), 1);
+    assert.equal(await S.page.getAttribute('#s-sesion .stamp-new svg[role=img]', 'aria-label'), names.sql + ': sello de tinta');
+    assert.ok(!(await S.page.textContent('#s-sesion')).includes(names.redes), 'la estación de la nube no aparece');
+    assert.equal((await S.page.textContent('#s-sesion .chip.stamp-line.l1')).trim(), 'L1 completa', 'la línea meta quedó completa');
+    assert.equal(await S.page.locator('#s-sesion #ses-stamp-share').count(), 1);
+    assert.equal(await S.page.textContent('#s-sesion #ses-stamp-share'), '');
+    const anims = await S.page.evaluate(async () => {
+      const as = document.querySelector('#s-sesion .stamp-new svg').getAnimations().filter((a) => a.animationName === 'stamp-in');
+      await Promise.all(as.map((a) => a.finished));
+      return as.map((a) => a.playState);
+    });
+    if (motion) assert.deepEqual(anims, ['finished'], 'stamp-in terminó');
+    else assert.deepEqual(anims, [], 'movimiento reducido: sin stamp-in');
+    assert.equal(await S.page.evaluate(noHScroll), true);
+    if (SHOTS && motion === false) await S.page.screenshot({ path: path.join(SHOTS, 'anden-cierre-sello.png'), fullPage: true, animations: 'disabled' });
+    assert.deepEqual(S.errors, []);
+    await cs.close();
+  }
+
+  setStep('anden: sesión sin estación nueva conserva «Sesión terminada»');
+  const cn = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const N = await openHome(cn, { local: JSON.stringify(progressState()) });
+  await N.page.waitForSelector('#s-hoy:not([hidden])');
+  await N.page.evaluate(() => startSession({ ahead: true }));
+  await N.page.waitForSelector('#s-sesion .ses-card');
+  await N.page.evaluate(() => { sesRun.queue = sesRun.queue.slice(0, 1); });
+  await finishAllRight(N.page);
+  assert.equal((await N.page.textContent('#s-sesion h2')).trim(), 'Sesión terminada');
+  assert.equal(await N.page.locator('#s-sesion .stamp-new').count(), 0);
+  assert.equal(await N.page.locator('#s-sesion #ses-stamp-share').count(), 0);
+  assert.deepEqual(N.errors, []);
+  await cn.close();
+
+  setStep('anden: el atajo aprobado en una estación sin ver da sello; fallado, no');
+  for (const pass of [true, false]) {
+    const ca = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const A = await openHome(ca, { local: JSON.stringify(progressState()) });
+    await A.page.waitForSelector('#s-hoy:not([hidden])');
+    await A.page.evaluate(() => openEstacion('redes', { screen: 'mapa' }));
+    await A.page.waitForSelector('#s-estacion .shortcut');
+    await shortcutAnswer(A.page, 'redes', pass ? [true, true] : [true, false]);
+    await A.page.click('#s-estacion .shortcut button.check');
+    await A.page.waitForSelector('#s-estacion .shortcut-result');
+    if (pass) {
+      const nm = await A.page.evaluate(() => ESTACIONES.redes.name);
+      assert.equal(await A.page.getAttribute('#s-estacion .stamp-new svg[role=img]', 'aria-label'), nm + ': sello de tinta');
+      assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 1);
+      assert.equal(await A.page.textContent('#s-estacion #short-stamp-share'), '');
+    } else {
+      assert.equal(await A.page.locator('#s-estacion .stamp-new').count(), 0);
+      assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 0);
+    }
+    assert.deepEqual(A.errors, []);
+    await ca.close();
+  }
 }
 
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).

@@ -282,7 +282,7 @@ function quizTipCard() {
 // ---------- Sesión ----------
 // Una sesión a la vez. Cada respuesta se guarda al momento (commit), así que salir a media sesión conserva lo respondido.
 // sesRun: { queue, idx, done (respondidas), step: 'idea' | 'question' | 'end', ideaDone, answer (índice elegido o null),
-//           finishedDay, after (estado al cerrar), goal (línea meta al empezar), xp, delta y visited (acumulados por respuesta) }
+//           finishedDay, after (estado al cerrar), goal (línea meta al empezar), xp, delta, visited y stamps (acumulados por respuesta) }
 var sesRun = null;
 var SES_KIND = { review: 'Repaso', 'new': 'Nuevo', extra: 'Reto' };
 var SES_GLOSS_TITLE = '¿Hay términos que no conoces? Aquí se explican';
@@ -320,7 +320,7 @@ function startSession(opts) {
   // xp, delta y visited se acumulan respuesta por respuesta: una sincronización que trae progreso
   // de la nube a media sesión no se cuenta como ganado en esta sesión.
   sesRun = { queue: cards, idx: 0, done: 0, step: null, ideaDone: false, answer: null, finishedDay: null, after: null,
-    goal: lineById(state.goal), xp: 0, delta: 0, visited: [] };
+    goal: lineById(state.goal), xp: 0, delta: 0, visited: [], stamps: [] };
   sesCard(true);
 }
 
@@ -413,6 +413,38 @@ function sesTally(prev, next, xp, stationId) {
   if (r.goal) r.delta += lineProgress(next, r.goal, ESTACIONES) - lineProgress(prev, r.goal, ESTACIONES);
   var st = ESTACIONES[stationId];
   if (r.visited.indexOf(stationId) === -1 && isVisited(next, st) && !isVisited(prev, st)) r.visited.push(stationId);
+  // Sellos nuevos de esta respuesta (prev y next son el estado justo antes y después: una mezcla de la nube entre respuestas no cuenta).
+  var won = newStamps(stampsOf(prev, LINEAS, ESTACIONES), stampsOf(next, LINEAS, ESTACIONES));
+  won.forEach(function (n) { r.stamps = addStamp(r.stamps, n); });
+}
+
+// Suma un sello a la lista sin repetir (tipo + id); de una misma estación se queda el nivel más alto.
+function addStamp(list, n) {
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].kind === n.kind && list[i].id === n.id) {
+      if (n.level === 'gold') list[i].level = 'gold';
+      return list;
+    }
+  }
+  list.push({ kind: n.kind, id: n.id, level: n.level });
+  return list;
+}
+
+// Sellos ganados: hasta 3 sellos de estación (+ «y k más») y una pastilla por línea completada. Devuelve null si no hay.
+function stampsWon(stamps) {
+  var sts = stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
+  var lns = stamps.filter(function (x) { return x.kind === 'line' && lineById(x.id); });
+  if (!sts.length && !lns.length) return null;
+  var wrap = el('div', { class: 'stamps-won' });
+  sts.slice(0, 3).forEach(function (x) {
+    wrap.append(el('div', { class: 'stamp-new' }, stampSvg(x.id, x.level, { size: 96 })));
+  });
+  if (sts.length > 3) wrap.append(el('p', { class: 'stamps-more', text: 'y ' + (sts.length - 3) + ' más' }));
+  lns.forEach(function (x) {
+    var ln = lineById(x.id);
+    wrap.append(el('span', { class: 'chip stamp-line ' + ln.color, text: 'L' + ln.n + ' completa' }));
+  });
+  return wrap;
 }
 
 // Cierra la sesión con la fecha de este momento: el día cuenta como cumplido aunque no se pulse «Terminar».
@@ -524,9 +556,12 @@ function sesEnd() {
     more.addEventListener('click', function () { startSession({ ahead: true }); });
     actions.append(more);
   }
-  var h = el('h2', { tabindex: '-1', text: 'Sesión terminada' });
+  var stationStamps = r.stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
+  var won = stampsWon(r.stamps);
+  var h = el('h2', { tabindex: '-1', text: stationStamps.length ? 'Llegaste a ' + ESTACIONES[stationStamps[stationStamps.length - 1].id].name : 'Sesión terminada' });
   root.append(el('h1', { class: 'sr-only', text: 'Sesión de estudio' }),
-    el('div', { class: 'session-end' }, h,
+    el('div', { class: 'session-end' }, h, won,
+      won ? el('div', { id: 'ses-stamp-share' }) : null,
       el('p', { class: 'ses-xp' }, el('span', { text: '+' + r.xp + ' XP' })),
       el('div', { class: 'card' }, rows), actions));
   sesFocus(h);

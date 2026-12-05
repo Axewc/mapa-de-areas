@@ -480,6 +480,13 @@ table.prog th.num { text-align: right; }
 .ses-sum-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ses-sum-t b { font-size: 1rem; line-height: 1.3; }
 .ses-dot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--lc, var(--ink)); margin: 0 2px; }
+.stamps-won { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.stamp-new { width: 96px; max-width: 100%; }
+.stamps-more { margin: 0; font-weight: 600; }
+.chip.stamp-line { background: transparent; color: var(--ink); border: 2px solid var(--lc, var(--ink)); }
+:root[data-theme="dark"] .chip.stamp-line { border-color: var(--lc, var(--ink)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip.stamp-line { border-color: var(--lc, var(--ink)); } }
+@keyframes stamp-in { 0% { opacity: 0; transform: scale(1.8) rotate(-12deg); } 60% { opacity: 1; transform: scale(0.94); } 100% { opacity: 1; transform: none; } }
 .ses-actions { display: flex; flex-direction: column; gap: 12px; }
 .ses-actions .btn { width: 100%; }
 /* Movimiento. Todas las animaciones y las transiciones de posición, escala o tamaño son opcionales: solo con
@@ -502,6 +509,7 @@ table.prog th.num { text-align: right; }
   .board.flap li:nth-child(3) .board-row { animation-delay: 0.24s; }
   .board.flap li:nth-child(n+4) .board-row { animation-delay: 0.36s; }
   .fb { animation: fb-in 0.2s ease-out; }
+  .stamp-new svg { animation: stamp-in 0.4s ease-out both; }
   .ses-xp span { animation: xp-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
   .session-cta, .ses-next { transition: transform 0.08s, box-shadow 0.08s; }
   .line-card { transition: border-color 0.12s, transform 0.08s; }
