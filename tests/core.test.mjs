@@ -11,7 +11,8 @@ const {
   buildSession, enqueueRepeat, describeSession, nextDue,
   recordAnswer, finishSession, setGoal, totalXp, level, weekKey, streak, mergeState,
   applyShortcut, sessionTail, segmentOffsets, lineasFor,
-  mapLabelLines, mapMarkerW, mapLayout, mapVariantFor, lineBox, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent
+  mapLabelLines, mapMarkerW, mapLayout, mapVariantFor, lineBox, mapIssues, octiRoute, octiOffset, mapCrossings, mapOverlaps, MAP_GEO, mapTextW, adminRow, adminCompare, streakCurrent,
+  SITE_URL, stampsOf, newStamps, stampRings, passportOrder, parseRef, refHeadline, shareUrl
 } = require('../js/core.js');
 const { LINEAS } = require('../js/data-lineas.js');
 const { ESTACIONES } = require('../js/data-estaciones.js');
@@ -924,4 +925,62 @@ test('lineBox: caja de tramos y estaciones de la línea, con margen; null si no 
   const lay = mapLayout([{ id: 'p', n: 1, stations: ['a', 'b'], map: { a: [40, 40], b: [100, 40] } }], STx);
   assert.deepEqual(lineBox(lay, 'p', 10), { x0: 23, y0: 23, x1: 117, y1: 57 });
   assert.equal(lineBox(lay, 'no-existe', 0), null);
+});
+
+test('stampsOf: ink when visited, gold when all six in box >= 4', () => {
+  const s = emptyState();
+  for (const id of itemIds(ESTACIONES.git)) s.items[id] = { b: 1, due: '2026-12-05', t: 1 };
+  assert.deepEqual(stampsOf(s, LINEAS, ESTACIONES).stations, { git: 'ink' });
+  for (const id of itemIds(ESTACIONES.git)) s.items[id] = { b: 4, due: '2026-12-05', t: 1 };
+  assert.equal(stampsOf(s, LINEAS, ESTACIONES).stations.git, 'gold');
+  s.items['git.5'] = { b: 1, due: '2026-12-05', t: 2, ok: false }; // error later: back to ink, never missing
+  assert.equal(stampsOf(s, LINEAS, ESTACIONES).stations.git, 'ink');
+  s.items['git.5'] = { b: 0 }; // box 0: not visited
+  assert.equal(stampsOf(s, LINEAS, ESTACIONES).stations.git, undefined);
+});
+test('stampsOf: line stamp when every existing station has a stamp', () => {
+  const s = emptyState(), l1 = LINEAS.find(l => l.id === 'edar-dev-jr');
+  for (const st of l1.stations) for (const id of itemIds(ESTACIONES[st])) s.items[id] = { b: 1, due: 'x', t: 1 };
+  assert.equal(stampsOf(s, LINEAS, ESTACIONES).lines['edar-dev-jr'], true);
+  const fake = [{ id: 'vacia', n: 99, color: 'l1', stations: ['no-existe'] }];
+  assert.deepEqual(stampsOf(s, fake, ESTACIONES).lines, {});
+});
+test('newStamps: new stations, upgrades to gold, new lines; nothing for equal input', () => {
+  const a = { stations: { git: 'ink' }, lines: {} };
+  const b = { stations: { git: 'gold', sql: 'ink' }, lines: { 'edar-dev-jr': true } };
+  assert.deepEqual(newStamps(a, b), [
+    { kind: 'station', id: 'git', level: 'gold' }, { kind: 'station', id: 'sql', level: 'ink' },
+    { kind: 'line', id: 'edar-dev-jr' }]);
+  assert.deepEqual(newStamps(b, b), []);
+  assert.deepEqual(newStamps(b, a), []); // going down never counts
+});
+test('stampRings: colors of lines through a station, by n', () => {
+  const r = stampRings('sql', LINEAS);
+  assert.ok(r.length >= 2);
+  assert.deepEqual(r, r.slice().sort((x, y) => +x.slice(1) - +y.slice(1)));
+  assert.deepEqual(stampRings('no-existe', LINEAS), []);
+});
+test('passportOrder: goal line first, then the rest, 38 unique', () => {
+  const l1 = LINEAS.find(l => l.id === 'edar-dev-jr');
+  const o = passportOrder(l1, ESTACIONES);
+  assert.deepEqual(o.slice(0, 5), l1.stations);
+  assert.equal(o.length, 38); assert.equal(new Set(o).size, 38);
+  assert.deepEqual(passportOrder(null, ESTACIONES), Object.keys(ESTACIONES));
+});
+test('parseRef: valid refs', () => {
+  assert.deepEqual(parseRef('?ref=r-dat', AREAS, ESTACIONES, LINEAS), { kind: 'r', id: 'dat' });
+  assert.deepEqual(parseRef('?x=1&ref=s-sql', AREAS, ESTACIONES, LINEAS), { kind: 's', id: 'sql' });
+  assert.deepEqual(parseRef('?ref=l-edar-dev-jr', AREAS, ESTACIONES, LINEAS), { kind: 'l', id: 'edar-dev-jr' });
+});
+test('parseRef: anything else is null and never throws', () => {
+  for (const q of ['', '?', '?ref=', '?ref=s-', '?ref=S-SQL', '?ref=s-nada', '?ref=r-inv', '?ref=%3Cscript%3E',
+    '?ref=s-sql%22', '?ref=x-sql', '?ref=%E0%A4%A', '?ref=l-' + 'a'.repeat(41)])
+    assert.equal(parseRef(q, AREAS, ESTACIONES, LINEAS), null, q);
+  assert.deepEqual(parseRef('?ref=s-sql&ref=r-dat', AREAS, ESTACIONES, LINEAS), { kind: 's', id: 'sql' });
+});
+test('refHeadline and shareUrl', () => {
+  assert.equal(refHeadline({ kind: 'r', id: 'dat' }, AREAS, ESTACIONES, LINEAS), 'Alguien salió Analítica e ingeniería de datos. ¿Y tú?');
+  assert.equal(refHeadline({ kind: 's', id: 'git' }, AREAS, ESTACIONES, LINEAS), 'Alguien selló Git. ¿Y tú?');
+  assert.equal(refHeadline({ kind: 'l', id: 'edar-dev-jr' }, AREAS, ESTACIONES, LINEAS), 'Alguien completó la L1 · Desarrollador de Software Jr. ¿Y tú?');
+  assert.equal(shareUrl({ kind: 's', id: 'sql' }), SITE_URL + '/s/sql');
 });
