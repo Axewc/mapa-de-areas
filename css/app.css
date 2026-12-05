@@ -169,9 +169,26 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .mini-train .cab, .mini-parked .cab { order: 3; background: var(--ink); border-right: 4px solid var(--mark); border-radius: 2px 5px 2px 2px; }
 .goal-stamps-h { margin: 14px 0 6px; font-size: 0.75rem; letter-spacing: 0.08em; color: var(--muted); }
 .goal-stamps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.goal-stamps li { width: 36px; height: 36px; border-radius: 50%; border: 2px dashed var(--line); box-sizing: border-box; }
-.goal-stamps li.ink { border: 2px solid var(--ink); }
-.goal-stamps li.gold { border: 2px solid var(--gold); box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 5px var(--gold); }
+.goal-stamps li { width: 40px; height: 40px; }
+.goal-stamps-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 6px; }
+.goal-stamps-row .goal-stamps-h { margin: 0; }
+.pas-link, .pas-entry .btn { min-height: 44px; }
+.pas-entry { margin: 12px 0; }
+.stamp { display: block; max-width: 100%; height: auto; }
+.stamp circle { fill: none; }
+.stamp .s-out { stroke: var(--ink); stroke-width: 2; }
+.stamp .s-ring { stroke: var(--lc, var(--ink)); }
+.stamp .s-gold { stroke: var(--gold); stroke-width: 2.5; fill: var(--gold); fill-opacity: 0.25; }
+.stamp .s-none { stroke: var(--muted); stroke-width: 2; }
+.stamp .s-text { font-family: var(--f-mono); font-weight: 600; fill: var(--ink); }
+.pas-count { margin: 0 0 12px; color: var(--muted); }
+.pas-lines { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pas-lines li { font-family: var(--f-mono); font-size: 0.75rem; font-weight: 600; color: var(--ink); background: var(--panel); border: 2px solid var(--lc); border-radius: 999px; padding: 2px 8px; line-height: 1.4; }
+.pas-lines li.stamped { background: var(--lc); color: var(--panel); }
+.pas-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+.pas-grid li { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.pas-grid .stamp { width: 100%; max-width: 120px; }
+.pas-name { font-size: 0.7rem; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
 .mini-labels { margin-top: 6px; font-size: 0.7rem; color: var(--muted); line-height: 1.25; }
 .mini-labels.stagger { grid-template-columns: repeat(calc(var(--n) * 2), minmax(0, 1fr)); row-gap: 2px; }
 .mini-labels.stagger .lab { justify-self: center; }

@@ -33,11 +33,11 @@ if (typeof document !== 'undefined') {
 }
 var currentScreen = null;
 // Pestaña que se marca en cada pantalla y pantallas sin barra inferior.
-var TAB_OF = { hoy: 'hoy', mapa: 'mapa', linea: 'mapa', estacion: 'mapa', descubre: 'descubre', quiz: 'descubre', result: 'descubre', yo: 'yo', history: 'yo', admin: 'yo' };
+var TAB_OF = { hoy: 'hoy', mapa: 'mapa', linea: 'mapa', estacion: 'mapa', descubre: 'descubre', quiz: 'descubre', result: 'descubre', yo: 'yo', pasaporte: 'yo', history: 'yo', admin: 'yo' };
 var NO_TABBAR = { sesion: true, quiz: true, pick: true, entrada: true };
 // Título de la pestaña del navegador en cada pantalla: «<título> · Mapa de áreas». La entrada usa solo «Mapa de áreas».
 var SCREEN_TITLE = { pick: 'Elige tu meta', hoy: 'Hoy', mapa: 'Mapa', linea: 'Línea', estacion: 'Estación', sesion: 'Sesión de estudio',
-  descubre: 'Descubre', quiz: 'Cuestionario', result: 'Tu resultado', yo: 'Yo', history: 'Mis respuestas', admin: 'Vista docente' };
+  descubre: 'Descubre', quiz: 'Cuestionario', result: 'Tu resultado', yo: 'Yo', pasaporte: 'Pasaporte', history: 'Mis respuestas', admin: 'Vista docente' };
 var tabNav = false; // true mientras se atiende un clic en la barra inferior (app.js)
 // Dirección de la navegación en curso ('forward' | 'backward' | null), para show(). La pone withDir().
 var navDir = null;

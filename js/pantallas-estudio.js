@@ -182,10 +182,11 @@ function goalStamps(line) {
   line.stations.forEach(function (id) {
     if (!ESTACIONES[id]) return;
     var kind = sp.stations[id] || 'none';
-    var what = kind === 'ink' ? 'sello de tinta' : kind === 'gold' ? 'sello dorado' : 'sin sello';
-    ul.append(el('li', { class: kind, 'aria-label': ESTACIONES[id].name + ': ' + what }));
+    ul.append(el('li', { class: kind }, stampSvg(id, kind, { size: 40, scope: 'hoy' })));
   });
-  return el('div', null, el('p', { class: 'mono goal-stamps-h', id: 'goal-stamps-h', text: 'Sellos de tu meta' }), ul);
+  var pas = el('button', { class: 'btn ghost pas-link', id: 'hoy-pasaporte', type: 'button', text: 'Pasaporte' });
+  pas.addEventListener('click', function () { renderPasaporte(); });
+  return el('div', null, el('div', { class: 'goal-stamps-row' }, el('p', { class: 'mono goal-stamps-h', id: 'goal-stamps-h', text: 'Sellos de tu meta' }), pas), ul);
 }
 
 function renderHoy(keep) {

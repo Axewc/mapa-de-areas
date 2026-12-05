@@ -841,7 +841,7 @@ async function descubreScenarios(browser, setStep) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
   const { page, errors } = await openHome(ctx);
   assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('main > section'), (x) => x.id)),
-    ['s-entrada', 's-pick', 's-hoy', 's-mapa', 's-linea', 's-estacion', 's-sesion', 's-yo', 's-descubre', 's-quiz', 's-result', 's-history', 's-admin'], 'pantallas de main');
+    ['s-entrada', 's-pick', 's-hoy', 's-mapa', 's-linea', 's-estacion', 's-sesion', 's-yo', 's-pasaporte', 's-descubre', 's-quiz', 's-result', 's-history', 's-admin'], 'pantallas de main');
   await page.click('#door-quiz');
   await page.waitForSelector('#s-quiz:not([hidden]) .opt');
   assert.equal(await page.textContent('#counter'), 'Pregunta 1 de 8');
@@ -2462,7 +2462,7 @@ async function andenScenarios(browser, setStep) {
     const ln = lineById(state.goal), sp = stampsOf(state, LINEAS, ESTACIONES);
     return ln.stations.filter((id) => ESTACIONES[id]).map((id) => (sp.stations[id] || 'none') + '|' + ESTACIONES[id].name);
   });
-  const lis = await g.page.evaluate(() => Array.from(document.querySelectorAll('#s-hoy ul.goal-stamps li')).map((li) => li.className + '|' + li.getAttribute('aria-label')));
+  const lis = await g.page.evaluate(() => Array.from(document.querySelectorAll('#s-hoy ul.goal-stamps li')).map((li) => li.className + '|' + (li.getAttribute('aria-label') || '') + li.querySelector('svg[role=img]').getAttribute('aria-label')));
   assert.equal(lis.length, st.length);
   st.forEach((x, i) => {
     const [k, name] = x.split('|');
@@ -2474,6 +2474,58 @@ async function andenScenarios(browser, setStep) {
   await g.page.waitForSelector('#s-sesion:not([hidden])');
   assert.deepEqual(g.errors, []);
   await c5.close();
+
+  setStep('anden: Pasaporte desde Hoy y desde Yo');
+  const cp = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pp = await openHome(cp, { local: JSON.stringify(progressState()) });
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.ok((await pp.page.locator('#s-hoy #hoy-pasaporte').boundingBox()).height >= 44, 'Pasaporte en Hoy mide >= 44');
+  assert.equal((await pp.page.textContent('#s-hoy #hoy-pasaporte')).trim(), 'Pasaporte');
+  await pp.page.click('#tabbar [data-tab=yo]');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  assert.ok((await pp.page.locator('#s-yo #to-pasaporte').boundingBox()).height >= 44, 'Pasaporte en Yo mide >= 44');
+  await pp.page.click('#s-yo #to-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
+  assert.equal(await pp.page.getAttribute('#tabbar [data-tab=yo]', 'aria-current'), 'page');
+  assert.equal(await pp.page.textContent('#s-pasaporte h1'), 'Pasaporte');
+  assert.equal(await pp.page.locator('#s-pasaporte #pas-share').count(), 1);
+  assert.equal(await pp.page.locator('#s-pasaporte svg[role=img]').count(), 38);
+  assert.equal(await pp.page.locator('#s-pasaporte .pas-lines li').count(), 12);
+  const pas = await pp.page.evaluate(() => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES), ln = lineById(state.goal);
+    const order = passportOrder(ln, ESTACIONES);
+    const nGoal = ln.stations.filter((id) => ESTACIONES[id]).length;
+    return {
+      nGoal, expect: order.map((id) => ESTACIONES[id].name + ': ' + (sp.stations[id] === 'gold' ? 'sello dorado' : sp.stations[id] === 'ink' ? 'sello de tinta' : 'sin sello')),
+      labels: Array.from(document.querySelectorAll('#s-pasaporte svg[role=img]')).map((v) => v.getAttribute('aria-label')),
+      k: Object.keys(sp.stations).length, counter: document.querySelector('#s-pasaporte .pas-count').textContent,
+      lineStamps: Object.keys(sp.lines).length, filled: document.querySelectorAll('#s-pasaporte .pas-lines li.stamped').length,
+      goalNames: ln.stations.filter((id) => ESTACIONES[id]).map((id) => ESTACIONES[id].name),
+    };
+  });
+  assert.deepEqual(pas.labels, pas.expect);
+  assert.deepEqual(pas.labels.slice(0, pas.nGoal).map((x) => x.split(': ')[0]), pas.goalNames, 'primero las estaciones de la meta, en orden');
+  assert.equal(pas.counter, pas.k + ' de 38 sellos');
+  assert.ok(pas.k > 0);
+  assert.equal(pas.filled, pas.lineStamps);
+  assert.equal(await pp.page.evaluate(noHScroll), true);
+  // Determinista: redibujar con el mismo estado da el mismo sello.
+  const one = () => pp.page.evaluate(() => document.querySelector('#s-pasaporte svg[role=img]').outerHTML);
+  const before = await one();
+  await pp.page.evaluate(() => renderPasaporte(true));
+  assert.equal(await one(), before);
+  assert.equal(await pp.page.evaluate(() => stampSvg('git', 'gold').outerHTML === stampSvg('git', 'gold').outerHTML), true);
+  // Una estación sin línea (si existe) se dibuja sin error, con un solo anillo neutro.
+  const orphan = await pp.page.evaluate(() => Object.keys(ESTACIONES).filter((id) => stampRings(id, LINEAS).length === 0)[0] || null);
+  if (orphan) {
+    const rc = await pp.page.evaluate((id) => { const v = stampSvg(id, 'ink'); return v.querySelectorAll('.s-ring').length + '|' + v.getAttribute('aria-label'); }, orphan);
+    assert.match(rc, /^1\|/);
+  } else console.log('anden: ninguna estación sin línea, se omite el caso');
+  for (const lv of ['ink', 'gold', 'none']) assert.equal(await pp.page.evaluate((l) => stampSvg('git', l).getAttribute('role'), lv), 'img');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  assert.deepEqual(pp.errors, []);
+  await cp.close();
 
   setStep('anden: Hoy sin sesión no tiene tablero; con todo hecho el tren llegó');
   const c6 = await browser.newContext({ viewport: { width: 390, height: 844 } });

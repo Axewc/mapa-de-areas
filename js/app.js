@@ -116,6 +116,7 @@ function syncAndRefresh() {
 function refreshScreen() {
   if (currentScreen === 'hoy') renderHoy(true);
   else if (currentScreen === 'yo') renderYo(true);
+  else if (currentScreen === 'pasaporte') renderPasaporte(true);
   else if (currentScreen === 'pick') renderPick(true);
   else if (currentScreen === 'entrada') renderEntrada(true);
   else if (currentScreen === 'descubre') renderDescubre(true);
