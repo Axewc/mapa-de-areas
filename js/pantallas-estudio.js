@@ -185,7 +185,7 @@ function goalStamps(line) {
     ul.append(el('li', { class: kind }, stampSvg(id, kind, { size: 40, scope: 'hoy' })));
   });
   var pas = el('button', { class: 'btn ghost pas-link', id: 'hoy-pasaporte', type: 'button', text: 'Pasaporte' });
-  pas.addEventListener('click', function () { renderPasaporte(); });
+  pas.addEventListener('click', function () { renderPasaporte(false, 'hoy'); });
   return el('div', null, el('div', { class: 'goal-stamps-row' }, el('p', { class: 'mono goal-stamps-h', id: 'goal-stamps-h', text: 'Sellos de tu meta' }), pas), ul);
 }
 

@@ -202,9 +202,10 @@ function glossFor(texts, title, limit) {
 }
 
 function fmtDate(iso) { return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }); }
-function navBack() {
+// Botón «← Volver». Sin argumento regresa a Yo; con una función, a donde esa función dibuje.
+function navBack(back) {
   var b = el('button', { class: 'linkbtn', type: 'button', text: '← Volver' });
-  b.addEventListener('click', function () { withDir('backward', function () { renderYo(); }); });
+  b.addEventListener('click', function () { withDir('backward', function () { (back || renderYo)(); }); });
   return el('div', { class: 'topnav' }, b);
 }
 function fmtDay(ymd) { return new Date(ymd + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }); }

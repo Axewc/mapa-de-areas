@@ -174,7 +174,7 @@ function renderYo(keep) {
       : el('p', { text: 'Aún no eliges una meta.' }),
     el('div', null, change)));
   var pas = el('button', { class: 'btn ghost', id: 'to-pasaporte', type: 'button', text: 'Pasaporte' });
-  pas.addEventListener('click', function () { renderPasaporte(); });
+  pas.addEventListener('click', function () { renderPasaporte(false, 'yo'); });
   root.append(el('div', { class: 'pas-entry' }, pas));
 
   root.append(accountCard());

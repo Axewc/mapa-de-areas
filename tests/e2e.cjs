@@ -2515,13 +2515,43 @@ async function andenScenarios(browser, setStep) {
   await pp.page.evaluate(() => renderPasaporte(true));
   assert.equal(await one(), before);
   assert.equal(await pp.page.evaluate(() => stampSvg('git', 'gold').outerHTML === stampSvg('git', 'gold').outerHTML), true);
-  // Una estación sin línea (si existe) se dibuja sin error, con un solo anillo neutro.
-  const orphan = await pp.page.evaluate(() => Object.keys(ESTACIONES).filter((id) => stampRings(id, LINEAS).length === 0)[0] || null);
-  if (orphan) {
-    const rc = await pp.page.evaluate((id) => { const v = stampSvg(id, 'ink'); return v.querySelectorAll('.s-ring').length + '|' + v.getAttribute('aria-label'); }, orphan);
-    assert.match(rc, /^1\|/);
-  } else console.log('anden: ninguna estación sin línea, se omite el caso');
+  // Una estación que ninguna línea cruza: un solo anillo neutro, sin anillos de color.
+  const rc = await pp.page.evaluate(() => {
+    const v = stampSvg('no-existe', 'ink');
+    const rings = Array.from(v.querySelectorAll('circle.s-ring'));
+    return { n: rings.length, colored: rings.filter((c) => /\bl\d+\b/.test(c.getAttribute('class'))).length, stroke: rings.length ? getComputedStyle(rings[0]).stroke : '', label: v.getAttribute('aria-label') };
+  });
+  assert.equal(rc.n, 1);
+  assert.equal(rc.colored, 0);
+  assert.equal(rc.label, 'no-existe: sello de tinta');
+  const inkColor = await pp.page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--ink)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+  const ringStroke = await pp.page.evaluate(() => { const h = document.createElement('div'); h.innerHTML = ''; const v = stampSvg('no-existe', 'ink'); document.body.append(v); const s = getComputedStyle(v.querySelector('.s-ring')).stroke; v.remove(); return s; });
+  assert.equal(ringStroke, inkColor, 'el anillo neutro usa --ink');
+  // Texto centrado dentro del sello: sin textPath, y a 40 px no hay texto.
+  assert.equal(await pp.page.locator('#s-pasaporte textPath').count(), 0);
+  assert.equal(await pp.page.evaluate(() => stampSvg('git', 'ink', { size: 40 }).querySelectorAll('text').length), 0);
+  const fit = await pp.page.evaluate(() => Object.keys(ESTACIONES).filter((id) => stampRings(id, LINEAS).length).every((id) => {
+    const v = stampSvg(id, 'gold'); document.body.append(v);
+    const t = v.querySelector('text').getBBox(), r = Math.max.apply(null, Array.from(v.querySelectorAll('.s-gold')).map((c) => +c.getAttribute('r')));
+    v.remove();
+    const cx = t.x + t.width / 2 - 50, cy = t.y + t.height / 2 - 50;
+    return Math.sqrt(Math.pow(Math.abs(cx) + t.width / 2, 2) + Math.pow(Math.abs(cy) + t.height / 2, 2)) <= r + 0.5;
+  }));
+  assert.equal(fit, true, 'el nombre cabe en el círculo interior de cada sello');
   for (const lv of ['ink', 'gold', 'none']) assert.equal(await pp.page.evaluate((l) => stampSvg('git', l).getAttribute('role'), lv), 'img');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  await pp.page.click('#tabbar [data-tab=hoy]');
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  await pp.page.click('#s-hoy #hoy-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
+  assert.equal(await pp.page.getAttribute('#tabbar [data-tab=yo]', 'aria-current'), 'page', 'desde Hoy también marca la pestaña Yo');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await pp.page.locator('#s-pasaporte:not([hidden])').count(), 0);
+  await pp.page.click('#tabbar [data-tab=yo]');
+  await pp.page.click('#s-yo #to-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
   await pp.page.click('#s-pasaporte .topnav button');
   await pp.page.waitForSelector('#s-yo:not([hidden])');
   assert.deepEqual(pp.errors, []);

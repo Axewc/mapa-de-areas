@@ -21,3 +21,19 @@ Screenshots of Pasaporte at 390 and 1280, light and dark, plus Hoy at 390 dark. 
 ## Concerns
 - Brief said `--mark` for gold; used `--gold` per decision.
 - Gold stamp on tiny Hoy size (40px) has no text; distinguishable by inner ring.
+
+## Fix round 1
+1. e2e now clicks `#hoy-pasaporte`, waits for `#s-pasaporte:not([hidden])`, asserts Yo tab `aria-current=page`.
+2. `navBack(back)` takes an optional function (default `renderYo`). `renderPasaporte(keep, from)` remembers `pasaporteFrom` ('hoy'|'yo'); entries pass it. e2e covers Hoy -> Pasaporte -> Volver = Hoy, and Yo -> Pasaporte -> Volver = Yo.
+3. `js/sellos.js` exports `stampRotation` and the pure `stampNameLines`; new `tests/sellos.test.mjs` (range -8..8 for all 38 ids, stable, ids differ, name wrapping <= 2 lines, no words lost).
+4. e2e: `stampSvg('no-existe','ink')` has exactly 1 `circle.s-ring`, none with an `lN` class, its computed stroke equals the `--ink` color, label `no-existe: sello de tinta`.
+5. Circular `textPath` and ids removed (`scope` option gone). Name is straight mono uppercase, up to 2 lines (`stampNameLines`), font auto-shrunk (8 down to 3) until the block fits the inner circle; upright (only the rings rotate). Ink: `var(--ink)`; gold keeps its `--gold` ring + 25% fill behind the text. No text at 40px. e2e asserts no `textPath`, no text at 40px, and that every station's text bbox fits within the gold inner circle.
+6. Ring stroke min 2 (step 3.6/stroke 3.1 for <=3 lines, step 2.5/stroke 2 beyond); band grows inward (6 rings max -> inner radius ~27), text sized to the remaining circle.
+
+## Commands and output
+- `node --test tests/*.test.mjs` -> pass 213, fail 0
+- `E2E_ONLY=anden node tests/e2e.cjs` -> `e2e (solo anden): OK`
+- `node tests/e2e.cjs` -> `e2e: OK`
+- Scratch axe on `#s-pasaporte` (not in repo), state with Git gold, SQL/Pruebas automáticas/Amenazas ink, Linux gold:
+  390 light [] / 390 dark [] / 1280 light [] / 1280 dark [] (0 violations; whole document also []), no horizontal scroll.
+- Screenshots at 390px light and dark (full page): names GIT, SQL, PRUEBAS / AUTOMÁTICAS, AMENAZAS Y / VULNERABILIDADES centered and inside the rings in both themes; gold fill behind Git; SQL's 6 rings distinguishable (not hairlines); dashed empties intact. Text is small at 96px (~7px) for the 2-line long names but legible.

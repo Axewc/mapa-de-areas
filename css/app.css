@@ -178,7 +178,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .stamp circle { fill: none; }
 .stamp .s-out { stroke: var(--ink); stroke-width: 2; }
 .stamp .s-ring { stroke: var(--lc, var(--ink)); }
-.stamp .s-gold { stroke: var(--gold); stroke-width: 2.5; fill: var(--gold); fill-opacity: 0.25; }
+.stamp .s-gold { stroke: var(--gold); stroke-width: 2; fill: var(--gold); fill-opacity: 0.25; }
 .stamp .s-none { stroke: var(--muted); stroke-width: 2; }
 .stamp .s-text { font-family: var(--f-mono); font-weight: 600; fill: var(--ink); }
 .pas-count { margin: 0 0 12px; color: var(--muted); }

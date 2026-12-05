@@ -1,12 +1,15 @@
 // Pasaporte: contador, fila de sellos de línea y la rejilla de los sellos de todas las estaciones.
-function renderPasaporte(keep) {
+// Pantalla desde la que se abrió el pasaporte ('hoy' o 'yo'): «← Volver» regresa ahí.
+var pasaporteFrom = 'yo';
+function renderPasaporte(keep, from) {
+  if (from) pasaporteFrom = from;
   var root = screens.pasaporte;
   root.textContent = '';
   var sp = stampsOf(state, LINEAS, ESTACIONES);
   var order = passportOrder(lineById(state.goal), ESTACIONES);
   var k = 0;
   order.forEach(function (id) { if (sp.stations[id]) k++; });
-  root.append(navBack(), el('h1', { text: 'Pasaporte' }),
+  root.append(navBack(pasaporteFrom === 'hoy' ? function () { renderHoy(); } : renderYo), el('h1', { text: 'Pasaporte' }),
     el('p', { class: 'mono pas-count', text: k + ' de ' + order.length + ' sellos' }),
     el('div', { id: 'pas-share' }));
   var strip = el('ul', { class: 'pas-lines', 'aria-label': 'Sellos de línea' });
