@@ -537,7 +537,7 @@ function openLinea(id, keep, from) {
     goalBtn = el('button', { class: 'btn', type: 'button', text: 'Elegir como meta' });
     goalBtn.addEventListener('click', function () { chooseGoal(line.id, true); });
   }
-  root.append(el('div', { class: 'actions' }, goalBtn));
+  root.append(el('div', { class: 'actions' }, goalBtn, mine ? shareButton('Compartir línea', { type: 'line', line: line.id, pct: pct }) : null));
 
   var asks = el('ul', { class: 'asks' });
   line.asks.forEach(function (a) { asks.append(el('li', { text: a })); });
@@ -639,7 +639,8 @@ function shortcutResult(st, res) {
   var won = res.passed && res.stamps && res.stamps.length ? stampsWon(res.stamps) : null;
   if (won) {
     card.insertBefore(won.node, why);
-    card.insertBefore(el('div', { id: 'short-stamp-share' }), why);
+    var mine = res.stamps.filter(function (x) { return x.kind === 'station' && x.id === st.id; })[0] || won.share && { id: won.share.station, level: won.share.level };
+    card.insertBefore(el('div', { id: 'short-stamp-share' }, mine ? shareButton('Compartir sello', { type: 'stamp', station: mine.id, level: mine.level }) : null), why);
   }
   return card;
 }

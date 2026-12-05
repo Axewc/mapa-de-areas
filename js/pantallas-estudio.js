@@ -450,7 +450,9 @@ function stampsWon(stamps) {
   var heading = null;
   if (firsts.length) heading = 'Llegaste a ' + ESTACIONES[firsts[firsts.length - 1].id].name;
   else if (golds.length) heading = 'Sello dorado en ' + ESTACIONES[golds[golds.length - 1].id].name;
-  return { node: wrap, heading: heading };
+  // La estación del encabezado es la del sello que se comparte.
+  var shown = firsts.length ? firsts[firsts.length - 1] : golds.length ? golds[golds.length - 1] : null;
+  return { node: wrap, heading: heading, share: shown ? { type: 'stamp', station: shown.id, level: shown.level } : null };
 }
 
 // Cierra la sesión con la fecha de este momento: el día cuenta como cumplido aunque no se pulse «Terminar».
@@ -566,7 +568,7 @@ function sesEnd() {
   var h = el('h2', { tabindex: '-1', text: won && won.heading ? won.heading : 'Sesión terminada' });
   root.append(el('h1', { class: 'sr-only', text: 'Sesión de estudio' }),
     el('div', { class: 'session-end' }, h, won ? won.node : null,
-      won ? el('div', { id: 'ses-stamp-share' }) : null,
+      won ? el('div', { id: 'ses-stamp-share' }, won.share ? shareButton('Compartir sello', won.share) : null) : null,
       el('p', { class: 'ses-xp' }, el('span', { text: '+' + r.xp + ' XP' })),
       el('div', { class: 'card' }, rows), actions));
   sesFocus(h);

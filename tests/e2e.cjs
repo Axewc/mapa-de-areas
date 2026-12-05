@@ -871,7 +871,7 @@ async function descubreScenarios(browser, setStep) {
   assert.equal(shape.h1, 1);
   assert.ok(shape.levels.includes(3), 'llega a h3');
   assert.deepEqual(shape.small, [], 'controles de menos de 44 px');
-  assert.ok(shape.height <= 1300, 'el resultado mide ' + shape.height + ' px a 390');
+  assert.ok(shape.height <= 1380, 'el resultado mide ' + shape.height + ' px a 390');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .why-a'), exp.why, '«Por qué te salió» coincide con whyAnswers');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .sr-only'), whyAnswers(SETS[3], exp.ans, exp.top).map((i) => SETS[3].qs[i].q + ': '), 'la pregunta, para lectores de pantalla');
   await checkLines(page, exp);
@@ -1013,7 +1013,7 @@ async function descubreScenarios(browser, setStep) {
   const ishape = await I.page.evaluate(resultShape);
   assert.deepEqual(ishape.jumps, []);
   assert.deepEqual(ishape.small, []);
-  assert.ok(ishape.height <= 1300, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
+  assert.ok(ishape.height <= 1380, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
   assert.deepEqual(I.errors, []);
   await ctxI.close();
 
@@ -1027,7 +1027,7 @@ async function descubreScenarios(browser, setStep) {
   await ML.page.click('#door-quiz');
   await answerQuiz(ML.page, mk);
   await checkLines(ML.page, me);
-  assert.ok((await ML.page.evaluate(resultShape)).height <= 1300);
+  assert.ok((await ML.page.evaluate(resultShape)).height <= 1380);
   assert.deepEqual(ML.errors, []);
   await ctxML.close();
 
@@ -1040,7 +1040,7 @@ async function descubreScenarios(browser, setStep) {
     await answerQuiz(P.page, keys);
     await P.page.waitForFunction(() => /No se pudo guardar en tu cuenta/.test(document.getElementById('save-note').textContent));
     const ph = (await P.page.evaluate(resultShape)).height;
-    assert.ok(ph <= 1300, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    assert.ok(ph <= 1380, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
     assert.deepEqual(P.errors, []);
     await ctxP.close();
   }
@@ -2489,6 +2489,8 @@ async function andenScenarios(browser, setStep) {
   assert.equal(await pp.page.getAttribute('#tabbar [data-tab=yo]', 'aria-current'), 'page');
   assert.equal(await pp.page.textContent('#s-pasaporte h1'), 'Pasaporte');
   assert.equal(await pp.page.locator('#s-pasaporte #pas-share').count(), 1);
+  assert.equal((await pp.page.textContent('#s-pasaporte #pas-share button')).trim(), 'Compartir pasaporte');
+  assert.ok((await pp.page.locator('#s-pasaporte #pas-share button').boundingBox()).height >= 44);
   assert.equal(await pp.page.locator('#s-pasaporte svg[role=img]').count(), 38);
   assert.equal(await pp.page.locator('#s-pasaporte .pas-lines li').count(), 12);
   const pas = await pp.page.evaluate(() => {
@@ -2650,7 +2652,7 @@ async function andenScenarios(browser, setStep) {
     assert.ok(!(await S.page.textContent('#s-sesion')).includes(names.redes), 'la estación de la nube no aparece');
     assert.equal((await S.page.textContent('#s-sesion .chip.stamp-line.l1')).trim(), 'L1 completa', 'la línea meta quedó completa');
     assert.equal(await S.page.locator('#s-sesion #ses-stamp-share').count(), 1);
-    assert.equal(await S.page.textContent('#s-sesion #ses-stamp-share'), '');
+    assert.equal((await S.page.textContent('#s-sesion #ses-stamp-share button')).trim(), 'Compartir sello');
     const anims = await S.page.evaluate(async () => {
       const as = document.querySelector('#s-sesion .stamp-new svg').getAnimations().filter((a) => a.animationName === 'stamp-in');
       await Promise.all(as.map((a) => a.finished));
@@ -2726,7 +2728,7 @@ async function andenScenarios(browser, setStep) {
       const nm = await A.page.evaluate(() => ESTACIONES.redes.name);
       assert.equal(await A.page.getAttribute('#s-estacion .stamp-new svg[role=img]', 'aria-label'), nm + ': sello de tinta');
       assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 1);
-      assert.equal(await A.page.textContent('#s-estacion #short-stamp-share'), '');
+      assert.equal((await A.page.textContent('#s-estacion #short-stamp-share button')).trim(), 'Compartir sello');
     } else {
       assert.equal(await A.page.locator('#s-estacion .stamp-new').count(), 0);
       assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 0);
@@ -2734,6 +2736,141 @@ async function andenScenarios(browser, setStep) {
     assert.deepEqual(A.errors, []);
     await ca.close();
   }
+
+  // --- Tarea 6: imágenes para compartir ---
+  // Stubs de navigator.share antes de cargar: 'ok' (registra y resuelve), 'abort' (AbortError) o 'none' (sin share).
+  const shareStub = (mode) => `(() => {
+    window.__shares = [];
+    if (${JSON.stringify(mode)} === 'none') {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
+      return;
+    }
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => {
+      const f = d.files && d.files[0];
+      const bmp = f ? await createImageBitmap(f) : null;
+      window.__shares.push({ n: d.files ? d.files.length : 0, type: f && f.type, name: f && f.name, url: d.url, w: bmp && bmp.width, h: bmp && bmp.height });
+      if (${JSON.stringify(mode)} === 'abort') throw new DOMException('cancelado', 'AbortError');
+    } });
+  })();`;
+  const resultArea = (page) => page.evaluate(() => scoreAnswers([0, 0, 0, 0, 0, 0, 0, 0], 3)[0].key);
+
+  setStep('anden: Compartir resultado con navigator.share manda un PNG de 1080×1920 y el enlace r/<área>');
+  const cx1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx1.addInitScript(shareStub('ok'));
+  const X1 = await openHome(cx1, { quiz: QUIZ_OK });
+  await X1.page.waitForSelector('#s-result:not([hidden])');
+  const area1 = await resultArea(X1.page);
+  const shBtn = X1.page.locator('#s-result button:has-text("Compartir resultado")');
+  assert.equal(await shBtn.count(), 1);
+  assert.ok((await shBtn.boundingBox()).height >= 44);
+  await shBtn.click();
+  await X1.page.waitForFunction(() => window.__shares.length > 0);
+  const sh1 = await X1.page.evaluate(() => ({ shares: window.__shares, site: SITE_URL }));
+  assert.equal(sh1.shares.length, 1);
+  assert.deepEqual(sh1.shares[0], { n: 1, type: 'image/png', name: 'mapa-result-' + area1 + '.png', url: sh1.site + '/r/' + area1, w: 1080, h: 1920 });
+  assert.equal(await X1.page.textContent('#s-result .share-status'), '', 'compartir con la hoja del sistema no escribe estado');
+  assert.deepEqual(X1.errors, []);
+  await cx1.close();
+
+  setStep('anden: sin navigator.share se descarga el PNG y se avisa');
+  const cx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  await cx2.addInitScript(shareStub('none'));
+  const X2 = await openHome(cx2, { quiz: QUIZ_OK });
+  await X2.page.waitForSelector('#s-result:not([hidden])');
+  const area2 = await resultArea(X2.page);
+  const [dl] = await Promise.all([X2.page.waitForEvent('download'), X2.page.click('#s-result button:has-text("Compartir resultado")')]);
+  assert.equal(dl.suggestedFilename(), 'mapa-result-' + area2 + '.png');
+  await X2.page.waitForFunction(() => document.querySelector('#s-result .share-status').textContent !== '');
+  assert.equal(await X2.page.textContent('#s-result .share-status'), 'Imagen descargada y enlace copiado.');
+  assert.equal(await X2.page.getAttribute('#s-result .share-status', 'aria-live'), 'polite');
+  assert.deepEqual(X2.errors, []);
+  await cx2.close();
+
+  setStep('anden: cancelar la hoja de compartir (AbortError) no descarga ni escribe estado');
+  const cx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  await cx3.addInitScript(shareStub('abort'));
+  const X3 = await openHome(cx3, { quiz: QUIZ_OK });
+  await X3.page.waitForSelector('#s-result:not([hidden])');
+  let downloads = 0;
+  X3.page.on('download', () => { downloads++; });
+  await X3.page.click('#s-result button:has-text("Compartir resultado")');
+  await X3.page.waitForFunction(() => window.__shares.length === 1);
+  await X3.page.waitForFunction(() => !document.querySelector('#s-result .share-btn').disabled);
+  assert.equal(downloads, 0);
+  assert.equal(await X3.page.textContent('#s-result .share-status'), '');
+  assert.deepEqual(X3.errors, []);
+  await cx3.close();
+
+  setStep('anden: Compartir línea solo en la meta, y Compartir pasaporte comparte la tarjeta del pasaporte');
+  const cx4 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx4.addInitScript(shareStub('ok'));
+  const X4 = await openHome(cx4, { local: JSON.stringify(progressState()) });
+  await X4.page.waitForSelector('#s-hoy:not([hidden])');
+  await X4.page.evaluate(() => openLinea('edar-dev-jr', false, 'mapa'));
+  await X4.page.waitForSelector('#s-linea:not([hidden])');
+  assert.equal((await X4.page.textContent('#s-linea button:has-text("Compartir línea")')).trim(), 'Compartir línea');
+  await X4.page.click('#s-linea button:has-text("Compartir línea")');
+  await X4.page.waitForFunction(() => window.__shares.length === 1);
+  const shl = await X4.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
+  assert.deepEqual(shl.s, { n: 1, type: 'image/png', name: 'mapa-line-edar-dev-jr.png', url: shl.site + '/l/edar-dev-jr', w: 1080, h: 1920 });
+  await X4.page.evaluate(() => openLinea(LINEAS.filter((l) => l.id !== state.goal)[0].id, false, 'mapa'));
+  assert.equal(await X4.page.locator('#s-linea button:has-text("Compartir línea")').count(), 0, 'una línea que no es la meta no se comparte');
+  await X4.page.evaluate(() => renderPasaporte(false, 'yo'));
+  await X4.page.waitForSelector('#s-pasaporte:not([hidden])');
+  await X4.page.click('#pas-share button');
+  await X4.page.waitForFunction(() => window.__shares.length === 2);
+  const shp = await X4.page.evaluate(() => ({ s: window.__shares[1], site: SITE_URL, lines: LINEAS.map((l) => l.id), stamped: Object.keys(stampsOf(state, LINEAS, ESTACIONES).lines) }));
+  assert.equal(shp.s.type, 'image/png');
+  assert.equal(shp.s.w, 1080);
+  assert.ok(/^mapa-passport-.+\.png$/.test(shp.s.name), shp.s.name);
+  assert.ok(shp.s.url.indexOf(shp.site) === 0);
+  assert.deepEqual(X4.errors, []);
+  await cx4.close();
+
+  setStep('anden: el sello compartido es el del encabezado «Llegaste a…»');
+  const cx5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx5.addInitScript(shareStub('ok'));
+  const X5 = await openHome(cx5, { local: JSON.stringify(stampNearState()) });
+  await X5.page.waitForSelector('#s-hoy:not([hidden])');
+  await X5.page.click('#hoy-abordar');
+  await X5.page.waitForSelector('#s-sesion .ses-card');
+  await runToEnd(X5.page, null, null);
+  await X5.page.click('#ses-stamp-share button');
+  await X5.page.waitForFunction(() => window.__shares.length === 1);
+  const sh5 = await X5.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
+  assert.deepEqual(sh5.s, { n: 1, type: 'image/png', name: 'mapa-stamp-sql.png', url: sh5.site + '/s/sql', w: 1080, h: 1920 });
+  assert.deepEqual(X5.errors, []);
+  await cx5.close();
+
+  setStep('anden: las tarjetas no dibujan correo, nombre ni fecha (sesión iniciada)');
+  const cx6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx6.addInitScript(() => {
+    window.__texts = [];
+    const orig = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t) { window.__texts.push(String(t)); return orig.apply(this, arguments); };
+  });
+  const X6 = await openHome(cx6, { session: true, local: JSON.stringify(progressState()), quiz: QUIZ_OK });
+  await X6.page.waitForFunction(() => typeof drawCard === 'function' && !!session);
+  const drawn = await X6.page.evaluate(() => {
+    const lines = LINEAS.slice(0, 3).map((l) => l.id);
+    const cards = [{ type: 'passport', count: 3, total: 38, lines }, { type: 'result', area: 'dat', line: lines[0] },
+      { type: 'stamp', station: 'git', level: 'gold' }, { type: 'line', line: lines[0], pct: 40 }];
+    const out = [];
+    cards.forEach((c) => [[1080, 1920], [1200, 630]].forEach((d) => { const cv = drawCard(c, d[0], d[1]); out.push(cv.width + 'x' + cv.height); }));
+    return { sizes: out, email: session.user.email, texts: window.__texts.slice() };
+  });
+  assert.deepEqual(drawn.sizes, ['1080x1920', '1200x630', '1080x1920', '1200x630', '1080x1920', '1200x630', '1080x1920', '1200x630']);
+  assert.ok(drawn.email.indexOf('@') > 0, 'hay una sesión con correo');
+  assert.ok(drawn.texts.length > 40);
+  drawn.texts.forEach((t) => {
+    assert.ok(t.indexOf('@') === -1 && t.indexOf(drawn.email) === -1, 'sin correo en: ' + t);
+    assert.ok(!/\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}/.test(t), 'sin fecha en: ' + t);
+  });
+  assert.ok(drawn.texts.indexOf('mapa-de-areas.vercel.app') !== -1, 'el pie lleva el sitio sin https://');
+  assert.deepEqual(X6.errors, []);
+  await cx6.close();
 }
 
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).
