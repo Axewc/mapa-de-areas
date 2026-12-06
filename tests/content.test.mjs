@@ -391,3 +391,79 @@ test('cada opción v3 tiene una lectura c', () => {
   }));
   assert.ok(total > 0);
 });
+
+// Perfiles por área (js/data-perfiles.js). Las referencias están pendientes de verificar:
+// con REFS_PENDIENTES en true se aceptan 0 refs; en false cada área necesita de 1 a 3.
+const cargaPerfiles = () => require('../js/data-perfiles.js');
+const sinAcentos = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const hoyISO = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+
+test('data-perfiles.js exporta PERFILES, REFS, REFS_GENERALES y REFS_PENDIENTES', () => {
+  const m = cargaPerfiles();
+  assert.equal(typeof m.PERFILES, 'object');
+  assert.equal(typeof m.REFS, 'object');
+  assert.ok(Array.isArray(m.REFS_GENERALES));
+  assert.ok('REFS_PENDIENTES' in m);
+});
+
+test('REFS_PENDIENTES es booleano', () => {
+  assert.equal(typeof cargaPerfiles().REFS_PENDIENTES, 'boolean');
+});
+
+test('PERFILES tiene las 9 áreas con todos los campos', () => {
+  const { PERFILES, REFS_PENDIENTES } = cargaPerfiles();
+  assert.deepEqual(Object.keys(PERFILES).sort(), Object.keys(AREAS).sort());
+  for (const k of Object.keys(AREAS)) {
+    const p = PERFILES[k];
+    for (const campo of ['dia', 'equipo', 'exito', 'cansa', 'ia']) {
+      assert.equal(typeof p[campo], 'string', k + '.' + campo);
+      assert.ok(p[campo].trim().length > 0, k + '.' + campo + ' vacío');
+    }
+    for (const lista of ['blandas', 'tecnicas']) {
+      assert.ok(Array.isArray(p[lista]), k + '.' + lista);
+      assert.ok(p[lista].length >= 4 && p[lista].length <= 5, k + '.' + lista + ' tiene ' + p[lista].length);
+      for (const h of p[lista]) {
+        assert.ok(typeof h.n === 'string' && h.n.trim().length > 0, k + '.' + lista + ': n vacío');
+        assert.ok(typeof h.d === 'string' && h.d.trim().length > 0, k + '.' + lista + ': d vacío en ' + h.n);
+      }
+    }
+    assert.ok(Array.isArray(p.refs), k + '.refs');
+    assert.ok(p.refs.length <= 3, k + '.refs tiene ' + p.refs.length);
+    if (REFS_PENDIENTES === false) assert.ok(p.refs.length >= 1, k + '.refs vacío sin referencias pendientes');
+  }
+});
+
+test('cada ref de PERFILES y REFS_GENERALES existe en REFS', () => {
+  const { PERFILES, REFS, REFS_GENERALES, REFS_PENDIENTES } = cargaPerfiles();
+  if (REFS_PENDIENTES === false) assert.ok(REFS_GENERALES.length >= 1, 'REFS_GENERALES vacío');
+  const claves = [...REFS_GENERALES, ...Object.values(PERFILES).flatMap(p => p.refs)];
+  for (const c of claves) assert.ok(Object.prototype.hasOwnProperty.call(REFS, c), 'falta REFS.' + c);
+});
+
+test('REFS: url https, anio numérico o "s. f.", consultado con formato AAAA-MM-DD y no futuro', () => {
+  const { REFS } = cargaPerfiles();
+  const hoy = hoyISO();
+  for (const [k, r] of Object.entries(REFS)) {
+    assert.ok(typeof r.autor === 'string' && r.autor.length > 0, k + ': autor');
+    assert.ok(typeof r.titulo === 'string' && r.titulo.length > 0, k + ': titulo');
+    assert.ok(/^https:\/\//.test(r.url), k + ': url');
+    assert.ok(typeof r.anio === 'number' || r.anio === 's. f.', k + ': anio');
+    assert.match(r.consultado, /^\d{4}-\d{2}-\d{2}$/, k + ': consultado');
+    assert.ok(r.consultado <= hoy, k + ': consultado en el futuro');
+  }
+});
+
+test('las técnicas de cada área con línea comparten al menos una palabra clave con los asks de sus líneas', () => {
+  const { PERFILES } = cargaPerfiles();
+  for (const k of Object.keys(AREAS)) {
+    const lineas = LINEAS.filter(l => l.areas.includes(k));
+    if (lineas.length === 0) continue;
+    const asks = sinAcentos(lineas.flatMap(l => l.asks).join(' '));
+    const coincide = PERFILES[k].tecnicas.some(t =>
+      sinAcentos(t.n).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 5).some(w => asks.includes(w)));
+    assert.ok(coincide, k + ': ninguna técnica coincide con los asks de sus líneas');
+  }
+});
