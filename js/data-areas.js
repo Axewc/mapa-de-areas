@@ -1,7 +1,8 @@
-// Datos y lógica pura: AREAS, SETS, GLOSS (glosario de todo el sitio), MAXP, scoreAnswers.
+// Datos y lógica pura: AREAS (corto: nombre breve para las etiquetas de la telaraña en pantalla), SETS, GLOSS (glosario de todo el sitio), MAXP, scoreAnswers, RASGOS, MAXR, traitScores, areaTraitProfile.
 var AREAS = {
   "dat": {
     "name": "Analítica e ingeniería de datos",
+    "corto": "Datos",
     "short": "Reúnes datos de sistemas distintos, los limpias, los modelas en bases de datos y armas tableros para que una empresa decida con ellos.",
     "ask": "¿Qué parte de tu semana se va en limpiar datos y cuánta en analizarlos?",
     "courses": "Bases de datos, Estructuras de datos, Estadística.",
@@ -25,6 +26,7 @@ var AREAS = {
   },
   "ml": {
     "name": "Ciencia de datos y aprendizaje automático",
+    "corto": "Aprendizaje automático",
     "short": "Entrenas y evalúas modelos que predicen o clasifican, y verificas que sigan funcionando fuera del cuaderno donde nacieron.",
     "ask": "¿Cuánto de tu trabajo es modelar y cuánto es conseguir buenos datos y llevar el modelo a producción?",
     "courses": "Probabilidad, Álgebra lineal, Inteligencia artificial, Estadística.",
@@ -48,6 +50,7 @@ var AREAS = {
   },
   "bak": {
     "name": "Desarrollo backend",
+    "corto": "Backend",
     "short": "Construyes lo que no se ve: APIs, reglas de negocio y bases de datos, cuidando que la aplicación responda rápido y sin errores.",
     "ask": "¿Cómo deciden en tu equipo qué se arregla primero cuando algo falla en producción?",
     "courses": "Estructuras de datos, Ingeniería de software, Bases de datos, Sistemas operativos.",
@@ -71,6 +74,7 @@ var AREAS = {
   },
   "web": {
     "name": "Desarrollo full-stack y producto",
+    "corto": "Producto",
     "short": "Conviertes una idea en una aplicación que alguien usa: interfaz, lógica y despliegue, cuidando cómo se siente usarla.",
     "ask": "¿Quién decide qué se construye y cómo saben si funcionó?",
     "courses": "Ingeniería de software, Bases de datos.",
@@ -94,6 +98,7 @@ var AREAS = {
   },
   "rsk": {
     "name": "Riesgos, seguros y finanzas cuantitativas",
+    "corto": "Riesgos",
     "short": "Usas probabilidad y programación para estimar pérdidas posibles, como lo que costaría un sismo o un huracán a una aseguradora, y ayudas a decidir cuánto riesgo se acepta y a qué precio.",
     "ask": "¿Cómo le explican el modelo a un comité que no es técnico?",
     "courses": "Probabilidad, Estadística, Simulación, Bases de datos.",
@@ -117,6 +122,7 @@ var AREAS = {
   },
   "con": {
     "name": "Consultoría tecnológica",
+    "corto": "Consultoría",
     "short": "Entras a empresas distintas, entiendes su problema, propones una solución técnica y la implementas o la coordinas. Aprendes rápido de muchos sectores.",
     "ask": "¿Cuánto cambia tu proyecto cada seis meses y cuánto puedes elegir tú?",
     "courses": "Ingeniería de software, Bases de datos, Redes de computadoras.",
@@ -140,6 +146,7 @@ var AREAS = {
   },
   "sec": {
     "name": "Ciberseguridad",
+    "corto": "Seguridad",
     "short": "Piensas como atacante para proteger sistemas: buscas vulnerabilidades, revisas configuraciones y ayudas a responder cuando algo sale mal.",
     "ask": "¿Qué parte del trabajo es ofensiva y qué parte es monitoreo y documentación?",
     "courses": "Redes de computadoras, Sistemas operativos, optativas de criptografía.",
@@ -163,6 +170,7 @@ var AREAS = {
   },
   "inf": {
     "name": "Infraestructura, nube y DevOps",
+    "corto": "Infraestructura",
     "short": "Haces que el software corra de forma estable: servidores, contenedores, despliegues automáticos, monitoreo y costos en la nube.",
     "ask": "¿Con qué frecuencia tiene el equipo guardias o alertas fuera de horario?",
     "courses": "Sistemas operativos, Redes de computadoras.",
@@ -186,6 +194,7 @@ var AREAS = {
   },
   "inv": {
     "name": "Investigación y posgrado",
+    "corto": "Investigación",
     "short": "Haces preguntas que todavía no tienen respuesta, diseñas experimentos o demostraciones y publicas. El camino suele pasar por la tesis y una maestría.",
     "ask": "¿Cómo entraste a tu grupo de investigación y cómo se financió tu posgrado?",
     "courses": "Las materias donde quisiste saber más allá del temario.",
@@ -357,56 +366,56 @@ var SETS = {
 ] },
   3: { name: 'Descubre', qs: [
   { q: "Te encuentras con un problema que te deja pensando. ¿Qué parte te engancha más?", opts: [
-    { t: "Ordenar toda la información que hay hasta que por fin se entienda", p: {dat: 3} },
-    { t: "Descubrir un patrón que sirva para anticipar qué va a pasar", p: {ml: 3, rsk: 2, inv: 1} },
-    { t: "Que nadie conozca la respuesta todavía y haya que encontrarla", p: {inv: 3} },
-    { t: "Buscar el punto débil por donde alguien podría colarse", p: {sec: 3, inf: 1} },
-    { t: "Entender bien a la persona que lo tiene y qué necesita", p: {con: 3, web: 1} }
+    { t: "Ordenar toda la información que hay hasta que por fin se entienda", p: {dat: 3}, r: {rig: 2}, c: "Te gusta poner en orden lo que está revuelto hasta que se entiende; eso suele pesar mucho hacia datos." },
+    { t: "Descubrir un patrón que sirva para anticipar qué va a pasar", p: {ml: 3, rsk: 2, inv: 1}, r: {exp: 2}, c: "Cuando algo te intriga, buscas regularidades para adelantarte a lo que viene; eso apunta sobre todo a aprendizaje automático, riesgos e investigación." },
+    { t: "Que nadie conozca la respuesta todavía y haya que encontrarla", p: {inv: 3}, r: {exp: 3, inc: 2}, c: "Te atrae lo que todavía nadie resuelve y disfrutas buscarlo sin guía; se parece al trabajo de investigación." },
+    { t: "Buscar el punto débil por donde alguien podría colarse", p: {sec: 3, inf: 1}, r: {rig: 2, inc: 1}, c: "Piensas primero en el punto débil por donde alguien podría colarse; eso suele pesar hacia seguridad y, en menor medida, hacia infraestructura." },
+    { t: "Entender bien a la persona que lo tiene y qué necesita", p: {con: 3, web: 1}, r: {per: 3}, c: "Tu primer instinto es entender a la persona y lo que necesita; encaja con lo que se hace en consultoría y, un poco, en producto." }
   ]},
   { q: "Un programa que hiciste deja de funcionar y un asistente de IA te propone un arreglo. ¿Qué haces primero?", opts: [
-    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1} },
-    { t: "Leo el arreglo línea por línea para ver si la lógica cuadra", p: {bak: 3} },
-    { t: "Me fijo si el arreglo deja abierta una puerta que antes estaba cerrada", p: {sec: 3, bak: 1} },
-    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3} },
-    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3} }
+    { t: "Reviso qué cambió en la conexión o la configuración antes de aceptarlo", p: {inf: 3, sec: 1}, r: {rig: 2, inc: 2, ia: 1}, c: "Antes de aceptar el arreglo revisas la conexión y la configuración; eso apunta sobre todo a infraestructura y un poco a seguridad." },
+    { t: "Leo el arreglo línea por línea para ver si la lógica cuadra", p: {bak: 3}, r: {rig: 3, ia: 3}, c: "Lees el arreglo línea por línea para ver si la lógica cuadra; se parece al trabajo de backend." },
+    { t: "Me fijo si el arreglo deja abierta una puerta que antes estaba cerrada", p: {sec: 3, bak: 1}, r: {rig: 2, ia: 2}, c: "Te fijas en si el arreglo deja abierta una puerta que antes estaba cerrada; eso suele pesar hacia seguridad y, más ligero, hacia backend." },
+    { t: "Me quedo con la duda de por qué falló, aunque el arreglo funcione", p: {inv: 3}, r: {exp: 3, inc: 2, ia: 1}, c: "Te intriga por qué falló aunque ya funcione; esa curiosidad suele pesar mucho hacia investigación." },
+    { t: "Reproduzco la falla como la viviría quien usa el programa", p: {web: 3}, r: {per: 2}, c: "Pones la atención en cómo lo viviría quien usa el programa y tratas de reproducirlo; encaja con lo que se hace en producto." }
   ]},
   { q: "Tu equipo va a hacer una app para pedir comida en la cafetería de la escuela. ¿Qué parte te gustaría tomar?", opts: [
-    { t: "Diseñar las pantallas para que pedir sea claro y rápido", p: {web: 3} },
-    { t: "Programar las reglas de precios, pedidos y lo que ya se acabó", p: {bak: 3} },
-    { t: "Vigilar que siga en pie a la hora de la comida, cuando todos piden", p: {inf: 3} },
-    { t: "Preguntarle a quien atiende qué le complica más el día", p: {con: 3, web: 1} }
+    { t: "Diseñar las pantallas para que pedir sea claro y rápido", p: {web: 3}, r: {cons: 3, per: 1}, c: "Para ti importa que pedir sea claro y rápido para quien usa la app; es un gusto que suele aparecer en producto." },
+    { t: "Programar las reglas de precios, pedidos y lo que ya se acabó", p: {bak: 3}, r: {cons: 3, rig: 2}, c: "Te interesa programar las reglas de precios y pedidos que hacen que todo cuadre por dentro; eso apunta sobre todo a backend." },
+    { t: "Vigilar que siga en pie a la hora de la comida, cuando todos piden", p: {inf: 3}, r: {inc: 3}, c: "Lo que te ocupa es que el sistema siga en pie justo cuando más gente lo usa; se parece al trabajo de infraestructura." },
+    { t: "Preguntarle a quien atiende qué le complica más el día", p: {con: 3, web: 1}, r: {per: 3}, c: "Prefieres preguntar a quien atiende qué le complica el día; es un gusto que suele aparecer en consultoría, con algo de producto." }
   ]},
   { q: "La cafetería ya tiene un año de pedidos guardados. ¿Qué te gustaría hacer con ellos?", opts: [
-    { t: "Explicar qué se vendió más cada mes y por qué fue así", p: {dat: 3, inv: 1} },
-    { t: "Predecir cuántas tortas habrá que preparar mañana", p: {ml: 3} },
-    { t: "Estimar cuánto se pierde un día de lluvia, cuando llegan pocos", p: {rsk: 3, ml: 1} },
-    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1} },
-    { t: "Proponerle a la dueña un cambio que le haga ganar más", p: {con: 3, dat: 1} }
+    { t: "Explicar qué se vendió más cada mes y por qué fue así", p: {dat: 3, inv: 1}, r: {rig: 2, per: 1}, c: "Con un año de pedidos, disfrutas explicar qué pasó cada mes y por qué; eso suele pesar hacia datos y un poco hacia investigación." },
+    { t: "Predecir cuántas tortas habrá que preparar mañana", p: {ml: 3}, r: {exp: 2, inc: 2}, c: "Te atrae anticipar lo que se va a necesitar mañana; eso apunta sobre todo a aprendizaje automático." },
+    { t: "Estimar cuánto se pierde un día de lluvia, cuando llegan pocos", p: {rsk: 3, ml: 1}, r: {inc: 3}, c: "Disfrutas estimar cuánto se pierde en un día flojo, aunque no sepas cuántos llegarán; se parece al trabajo de riesgos." },
+    { t: "Buscar si hay una regla general en cómo elige la gente", p: {inv: 3, ml: 1}, r: {exp: 3, inc: 1}, c: "Buscas si hay una regla general detrás de cómo elige la gente; eso suele pesar hacia investigación y, algo, hacia aprendizaje automático." },
+    { t: "Proponerle a la dueña un cambio que le haga ganar más", p: {con: 3, dat: 1}, r: {per: 2, cons: 2}, c: "Lo tuyo es convertir lo que ves en una propuesta concreta para quien decide; encaja con lo que se hace en consultoría y, un poco, en datos." }
   ]},
   { q: "Vas a ayudar con el sistema de inscripciones de tu facultad en la semana de altas y bajas. ¿De qué parte te gustaría encargarte?", opts: [
-    { t: "Cuidar que nadie entre con la cuenta de otro ni cambie calificaciones", p: {sec: 3} },
-    { t: "Lograr que siga funcionando aunque miles entren a la misma hora", p: {inf: 3, bak: 1} },
-    { t: "Asegurar que las reglas de cupo y horarios se cumplan sin errores", p: {bak: 3} },
-    { t: "Estimar qué tan probable es una falla y cuánto afectaría", p: {rsk: 3} }
+    { t: "Cuidar que nadie entre con la cuenta de otro ni cambie calificaciones", p: {sec: 3}, r: {rig: 2, inc: 2}, c: "Piensas en quién podría entrar donde no debe y cómo evitarlo; es un rasgo común en seguridad." },
+    { t: "Lograr que siga funcionando aunque miles entren a la misma hora", p: {inf: 3, bak: 1}, r: {inc: 3, cons: 1}, c: "Buscas que el sistema aguante aunque miles entren a la vez; eso apunta sobre todo a infraestructura y un poco a backend." },
+    { t: "Asegurar que las reglas de cupo y horarios se cumplan sin errores", p: {bak: 3}, r: {rig: 3}, c: "Cuidas que las reglas de cupo y horarios se cumplan sin errores; se parece al trabajo de backend." },
+    { t: "Estimar qué tan probable es una falla y cuánto afectaría", p: {rsk: 3}, r: {inc: 2, rig: 1}, c: "Te interesa estimar qué tan probable es una falla y cuánto afectaría; encaja con lo que se hace en riesgos." }
   ]},
   { q: "Una tiendita de tu colonia quiere vender más y te pide ayuda. ¿Por dónde empiezas?", opts: [
-    { t: "Platico con la dueña hasta entender cómo funciona su negocio", p: {con: 3} },
-    { t: "Calculo cuánto podría perder si las ventas tardan en llegar", p: {rsk: 3} },
-    { t: "Le armo una página sencilla donde reciba pedidos en línea", p: {web: 3, bak: 2} },
-    { t: "Reviso sus ventas de este año para ver qué le conviene vender", p: {dat: 3, con: 1} }
+    { t: "Platico con la dueña hasta entender cómo funciona su negocio", p: {con: 3}, r: {per: 3}, c: "Empiezas conversando hasta entender cómo funciona el negocio de la otra persona; es un gusto que suele aparecer en consultoría." },
+    { t: "Calculo cuánto podría perder si las ventas tardan en llegar", p: {rsk: 3}, r: {inc: 2, rig: 1}, c: "Primero calculas cuánto podrías perder si las ventas tardan en llegar; eso suele pesar mucho hacia riesgos." },
+    { t: "Le armo una página sencilla donde reciba pedidos en línea", p: {web: 3, bak: 2}, r: {cons: 3}, c: "Prefieres resolver con algo sencillo que la persona pueda usar de inmediato, como una página de pedidos; eso suele pesar hacia producto y backend." },
+    { t: "Reviso sus ventas de este año para ver qué le conviene vender", p: {dat: 3, con: 1}, r: {rig: 2, exp: 1}, c: "Te apoyas en las ventas del año para ver qué conviene vender; eso apunta sobre todo a datos y, algo, a consultoría." }
   ]},
   { q: "En tu próximo proyecto, un asistente de IA hace el primer borrador. ¿Qué parte del trabajo quieres hacer tú?", opts: [
-    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3} },
-    { t: "Ordenar la lógica por dentro para que sea fácil de cambiar", p: {bak: 3} },
-    { t: "Escoger los ejemplos con los que el programa aprende a predecir", p: {ml: 3, dat: 2} },
-    { t: "Atacarlo por mi cuenta para encontrar sus huecos antes que otros", p: {sec: 3} },
-    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3} }
+    { t: "Afinar cómo se ve y se siente hasta que sea cómodo de usar", p: {web: 3}, r: {cons: 2, per: 1}, c: "Quieres que lo que se ve y se siente sea cómodo para quien lo usa; encaja con lo que se hace en producto." },
+    { t: "Ordenar la lógica por dentro para que sea fácil de cambiar", p: {bak: 3}, r: {cons: 3, rig: 2, ia: 2}, c: "Disfrutas ordenar la lógica por dentro para que luego sea fácil cambiarla; se parece al trabajo de backend." },
+    { t: "Escoger los ejemplos con los que el programa aprende a predecir", p: {ml: 3, dat: 2}, r: {rig: 2, ia: 3}, c: "Cuidas con qué ejemplos aprende el programa para predecir bien; eso suele pesar mucho hacia aprendizaje automático y datos." },
+    { t: "Atacarlo por mi cuenta para encontrar sus huecos antes que otros", p: {sec: 3}, r: {exp: 2, inc: 1, ia: 3}, c: "Prefieres atacar tú mismo lo que propone la IA para encontrar sus huecos; es un rasgo común en seguridad." },
+    { t: "Diseñar el experimento que muestre si la idea funciona", p: {inv: 3}, r: {exp: 3, rig: 2, inc: 1}, c: "Quieres diseñar la prueba que muestre si una idea funciona de verdad; se parece al trabajo de investigación." }
   ]},
   { q: "Un asistente de IA hace propuestas y alguien debe decidir cuáles se aceptan. ¿Qué te gustaría revisar tú?", opts: [
-    { t: "Si sus predicciones siguen acertando con los datos de este mes", p: {ml: 3, dat: 1} },
-    { t: "Cuánto costaría equivocarse y si vale la pena el riesgo", p: {rsk: 3, con: 1} },
-    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1} },
-    { t: "Si los datos en que se basó la propuesta están completos", p: {dat: 3} }
+    { t: "Si sus predicciones siguen acertando con los datos de este mes", p: {ml: 3, dat: 1}, r: {rig: 2, ia: 3}, c: "Revisas si las predicciones siguen acertando con los datos de este mes; eso apunta sobre todo a aprendizaje automático y algo a datos." },
+    { t: "Cuánto costaría equivocarse y si vale la pena el riesgo", p: {rsk: 3, con: 1}, r: {inc: 3, ia: 1}, c: "Antes de aceptar algo, pesas cuánto costaría equivocarse; encaja con lo que se hace en riesgos y, un poco, en consultoría." },
+    { t: "Si el cambio se puede aplicar sin interrumpir a nadie", p: {inf: 3, bak: 1}, r: {per: 2}, c: "Te fijas en que el cambio no interrumpa a nadie al aplicarlo; eso suele pesar hacia infraestructura y un poco hacia backend." },
+    { t: "Si los datos en que se basó la propuesta están completos", p: {dat: 3}, r: {rig: 3, ia: 3}, c: "Revisas que los datos de los que parte la propuesta estén completos; es un gusto que suele aparecer en datos." }
   ]}
 ] }
 };
@@ -769,4 +778,52 @@ function scoreAnswers(answers, v) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { AREAS: AREAS, SETS: SETS, GLOSS: GLOSS, MAXP: MAXP, scoreAnswers: scoreAnswers };
+// Rasgos de estilo de trabajo (solo cuestionario v3). Cada opción lleva r: {rasgo: 1 a 3}.
+var RASGOS = [
+  { key: 'per', name: 'Trato con personas', nom: 'trato con personas', short: 'Te gusta entender a quien usa lo que haces y trabajar con otros.' },
+  { key: 'cons', name: 'Construir', nom: 'construcción', short: 'Disfrutas armar cosas que funcionen y dejarlas bien hechas.' },
+  { key: 'exp', name: 'Explorar', nom: 'exploración', short: 'Te atrae investigar lo que aún no se sabe y probar ideas.' },
+  { key: 'rig', name: 'Rigor', nom: 'rigor', short: 'Revisas con cuidado, detalle por detalle, antes de dar algo por bueno.' },
+  { key: 'inc', name: 'Calma ante la incertidumbre', nom: 'calma ante la incertidumbre', short: 'Te sientes cómodo cuando algo puede fallar y te toca vigilarlo o medirlo.' },
+  { key: 'ia', name: 'Criterio frente a la IA', nom: 'criterio frente a la IA', short: 'Revisas lo que propone la IA en lugar de aceptarlo sin más.' }
+];
+
+var MAXR = {};
+MAXR[3] = {};
+RASGOS.forEach(function (t) {
+  MAXR[3][t.key] = SETS[3].qs.reduce(function (sum, q) {
+    return sum + Math.max.apply(null, q.opts.map(function (o) { return (o.r && o.r[t.key]) || 0; }));
+  }, 0);
+});
+
+function traitScores(answers, v) {
+  var qs = SETS[v].qs, M = MAXR[v] || {}, raw = {};
+  RASGOS.forEach(function (t) { raw[t.key] = 0; });
+  answers.forEach(function (choice, i) {
+    var o = qs[i] && qs[i].opts[choice];
+    if (!o || !o.r) return;
+    Object.keys(o.r).forEach(function (k) { raw[k] += o.r[k]; });
+  });
+  return RASGOS.map(function (t) {
+    return { key: t.key, pct: M[t.key] ? Math.round(raw[t.key] / M[t.key] * 100) : 0 };
+  });
+}
+
+// Trayectoria de un área: en cada pregunta, la opción con más puntos para esa área;
+// a igualdad, la de mayor suma de r; luego, la primera.
+function areaTraitProfile(areaKey, v) {
+  function rsum(o) {
+    return Object.keys(o.r || {}).reduce(function (s, k) { return s + o.r[k]; }, 0);
+  }
+  var answers = SETS[v].qs.map(function (q) {
+    var best = 0;
+    q.opts.forEach(function (o, i) {
+      var b = q.opts[best], po = o.p[areaKey] || 0, pb = b.p[areaKey] || 0;
+      if (po > pb || (po === pb && rsum(o) > rsum(b))) best = i;
+    });
+    return best;
+  });
+  return traitScores(answers, v);
+}
+
+if (typeof module !== 'undefined') module.exports = { AREAS: AREAS, SETS: SETS, GLOSS: GLOSS, MAXP: MAXP, MAXR: MAXR, RASGOS: RASGOS, scoreAnswers: scoreAnswers, traitScores: traitScores, areaTraitProfile: areaTraitProfile };

@@ -16,8 +16,7 @@ var estShown = null;   // estación abierta
 function stationPct(st) { return Math.round(100 * stationProgress(state, st)); }
 
 function stationState(st) {
-  if (isVisited(state, st)) return 'Vista';
-  return stationProgress(state, st) > 0 ? 'En progreso' : 'Sin empezar';
+  return stationStatus(state, st);
 }
 
 function linesThrough(id) {

@@ -101,7 +101,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .btn.ghost { background: var(--panel); color: var(--ink); border-color: var(--line); }
 .btn.ghost:hover { border-color: var(--ink); filter: none; }
 .btn.danger { color: var(--bad); border-color: currentColor; }
-.btn[disabled] { opacity: 0.6; cursor: default; }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .linkbtn { background: none; border: 0; padding: 0.25rem 0; min-height: 44px; color: var(--muted); font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; }
 .linkbtn:hover { color: var(--ink); }
 .linkbtn[disabled] { visibility: hidden; }
@@ -340,6 +340,24 @@ body:not(.has-tabbar) #notices { bottom: 16px; }
 /* El enlace dentro del aviso mide 44 px de alto sin abrir un hueco entre los renglones del párrafo. */
 .result-foot .small .linkbtn { margin-block: -12px; }
 .copy-status { color: var(--muted); font-size: 0.9rem; min-height: 1.4em; }
+/* Bloque «Tu informe»: la lectura, el nombre y el botón del PDF. Las telarañas van en «Ver detalle» (#informe-telas),
+   apiladas y a todo lo ancho; radarSvg dibuja con currentColor y aquí se pintan según el tema: «tú» continuo y
+   relleno, el área punteada. El lienzo ocupa también el relleno lateral de .more-body, para que a 320 px las
+   etiquetas no bajen de 12 px. */
+.informe-figs { display: flex; flex-direction: column; gap: 16px; }
+.informe-fig { margin: 0 -14px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.informe-fig svg { display: block; width: 100%; max-width: 400px; height: auto; color: var(--ink); }
+.informe-fig circle, .informe-fig line { stroke: var(--muted); }
+.informe-fig polygon { stroke: var(--l5); fill: var(--l5); stroke-width: 2; }
+.informe-fig polygon + polygon { stroke: var(--ink); fill: none; stroke-width: 1.5; }
+.informe-fig figcaption { font-size: 0.82rem; color: var(--muted); line-height: 1.4; padding-inline: 14px; max-width: 400px; }
+#informe-lectura { line-height: 1.45; }
+.informe-nombre { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; } /* etiqueta y campo en un renglón si caben */
+.informe-nombre label { flex: none; font-size: 0.9rem; font-weight: 600; }
+.informe-nombre .field { flex: 1 1 160px; width: auto; min-width: 0; border-color: var(--muted); } /* borde con 3:1 o más sobre el papel */
+.informe-acc { display: flex; align-items: center; gap: 12px; }
+.informe-acc .btn { flex: none; }
+.informe-acc .fine { margin: 0; }
 .share-box:empty { display: none; }
 /* La apertura del detalle se anima solo si el navegador sabe (::details-content) y la persona no pidió menos movimiento. */
 @media (prefers-reduced-motion: no-preference) {

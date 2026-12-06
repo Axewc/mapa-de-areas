@@ -106,7 +106,38 @@ Funciones puras en `js/core.js`:
 
 ### Alto del resultado
 
-Lo visible antes de «Ver detalle» mide como máximo **1,300 px a 390 px de ancho** (la meta del spec eran unas 1.5 pantallas de teléfono). Medido en las 3,531 combinaciones que dan un resultado distinto (área #1, otras dos y «Por qué te salió»): como máximo 1,258 px sin sesión o con el aviso de fallo, y 1,239 px con «Guardado en tu cuenta.». `tests/e2e.cjs` lo comprueba en varios casos, incluido el peor (Investigación primero, con sesión y aviso de fallo). A 360 px llega a 1,412 px y a 320 px a 1,509 px; el límite acordado es solo a 390 px. **Estas alturas se midieron con las fuentes del sistema** (las pruebas bloquean Google Fonts); con IBM Plex Sans y Bricolage Grotesque reales pueden variar unos píxeles.
+Lo visible antes de «Ver detalle» mide como máximo **1,750 px a 390 px de ancho** desde que se agregó «Tu informe» (antes el límite era 1,300 px; la meta del spec del informe es unas 1,650). Medido con el bloque del informe y el botón de compartir: 1,492 px sin sesión y como máximo 1,636 px con sesión y el aviso de fallo. `tests/e2e.cjs` lo comprueba en varios casos, incluido el peor (Investigación primero, con sesión y aviso de fallo). El límite acordado es solo a 390 px. **Estas alturas se midieron con las fuentes del sistema** (las pruebas bloquean Google Fonts); con IBM Plex Sans y Bricolage Grotesque reales pueden variar unos píxeles.
+
+## Informe en PDF
+
+Al terminar el cuestionario, el bloque «Tu informe» de la pantalla de resultado (con un campo opcional para el nombre) descarga un PDF tamaño carta, de 4 a 6 páginas, llamado `informe-mapa-de-areas-AAAA-MM-DD.pdf`. Es una lectura para conversar con un tutor, no un veredicto ni una prueba psicométrica.
+
+**Qué contiene.** Portada con resumen; **1 Resultados** (figura 1: las áreas; figura 2: tus seis rasgos contra el perfil típico del área que quedó primero); **2 Perfil de la posición**; **3 Respuestas comentadas**; **4 Tus tres áreas**; **5 Brecha y plan** (con la meta del estudiante si ya eligió una; si no, la línea sugerida); **6 Para la conversación con tu tutor** (3 preguntas); **7 Método y límites**; y **Referencias**, solo si hay alguna citada.
+
+**De dónde sale cada parte.**
+
+| Parte | Fuente |
+| --- | --- |
+| Rasgos (`r`) y lectura (`c`) de cada respuesta | Cada opción de `SETS[3]` en `js/data-areas.js`: `r` son los puntos por rasgo (enteros de 1 a 3, sin ceros) y `c` la frase de lectura (80 a 180 caracteres, en segunda persona, sin juicios de valor). Los puntajes por rasgo salen de `traitScores`. |
+| Nombre breve de cada área | `corto` en `AREAS`: solo para las etiquetas de la gráfica en pantalla; el PDF usa el nombre completo. |
+| Perfil de la posición, referencias | `PERFILES`, `REFS`, `REFS_GENERALES` y `REFS_PENDIENTES` en `js/data-perfiles.js`. |
+| Perfil típico de un área | `areaTraitProfile(area, 3)`: los `traitScores` de la trayectoria de respuestas que maximiza esa área. |
+| Lectura, plan y preguntas para el tutor | Funciones puras de `js/core.js` (`informeReading`, `informePlan`, `tutorQuestions`, `traitGap`), con pruebas en `tests/informe.test.mjs` y `tests/core.test.mjs`. |
+| Armado del PDF y la descarga | `js/informe.js` (`informeDoc`, `descargarInforme`). |
+
+Una brecha de rasgo solo se menciona si el área supera al estudiante por más de 25 puntos, con la frase «el área suele usar más X».
+
+**Carga bajo demanda.** `pdfmake` 0.2.20 (`vendor/pdfmake/`) y las fuentes Source Serif 4 en TTF (`vendor/fonts/`, con su `OFL.txt`) no están en `index.html`: `js/informe.js` los inyecta al hacer clic en «Descargar PDF». Todo junto pesa menos de 2 MB sin comprimir (`tests/e2e.cjs` lo mide). Si la carga falla, el botón avisa y el resultado sigue intacto. **La descarga solo funciona por http(s), no desde `file://`**, porque `pdfmake` baja las fuentes con XHR. Para probarlo en local: `python3 -m http.server` en la raíz del repositorio y abrir `http://localhost:8000`. `js/data-perfiles.js` (unos 26 KB) e `js/informe.js` (unos 35 KB) sí se cargan siempre; solo `pdfmake` y las fuentes esperan al clic.
+
+**Sin probar en iPhone.** `pdfmake` descarga con un enlace a un blob; en algunas versiones de Safari para iOS eso abre el PDF en una pestaña en vez de guardarlo, y el aviso «Listo: revisa tus descargas» no sería exacto. Las pruebas solo corren en Chromium: antes de publicar, pruébalo una vez en un iPhone real y anota aquí qué pasa.
+
+**Actualizar pdfmake o las fuentes.** `tools/recortar-fuentes.sh` baja la versión fijada de `@fontsource/source-serif-4` (5.3.1), recorta el subconjunto latino de los pesos 400 y 600 (normal y cursiva), lo guarda como TTF en `vendor/fonts/`, regenera `OFL.txt` y comprueba que estén todos los caracteres que usa el informe. Requiere `npm` y `python3`. Para `pdfmake`, reemplaza `vendor/pdfmake/pdfmake.min.js` y su `LICENSE` por los de la versión nueva, cambia la versión en este README (en «Carga bajo demanda» y en la fila `vendor/` de la tabla de archivos) y corre `node tests/e2e.cjs` (revisa páginas y peso).
+
+**Referencias pendientes.** Hoy `REFS` está vacío, cada `refs` es `[]` y `REFS_PENDIENTES = true`: los textos no atribuyen nada a ninguna fuente. Para agregar una: abre la fuente y comprueba que dice lo que se le atribuye; llena en `REFS` `autor`, `anio`, `titulo`, `editorial` (si aplica), `url` y `consultado` (la fecha, `AAAA-MM-DD`, en que la verificaste); agrega su llave a `PERFILES[área].refs` y, si es de método, a `REFS_GENERALES`; cuando todas las áreas tengan la suya, pon `REFS_PENDIENTES = false`, y las pruebas exigirán de 1 a 3 por área. Las referencias suman unos 8 a 15 renglones: el e2e revisa cinco trayectorias (la más justa es `peor-hueco`, respuestas `22423153`, con la última página usada al 66%), pero **no basta**: con un bloque de unos 200 pt al final, alrededor de 60 de cada 790 combinaciones pasan a 7 páginas, y con unos 275 pt, cerca de la mitad. Antes de poner `REFS_PENDIENTES = false`, cuenta las páginas sobre muchas combinaciones de respuestas y metas (no solo las del e2e). La primera palanca es el espacio en blanco de la página 1.
+
+**Privacidad.** El nombre solo vive en el campo y en el PDF; se recorta a 60 caracteres y nunca se guarda en `localStorage`, Supabase ni en un SVG.
+
+**Muestras.** `docs/muestras/` tiene tres PDF de ejemplo (backend, investigación y consultoría, con el nombre «Ana Pérez») y un `LEEME.md` con lo que conviene revisar antes de publicar. Se regeneran con las mismas trayectorias que usa `tests/e2e.cjs`.
 
 ## Contenido
 
@@ -267,7 +298,12 @@ La vista docente lee como máximo 1000 filas por tabla (`ADMIN_LIMIT` en `js/pan
 | `js/compartir.js` | Tarjetas en canvas (`drawCard`), «Compartir …» y respaldo de descarga |
 | `tools/generar-compartir.mjs` | Genera las vistas previas `r/`, `s/`, `l/` y las imágenes `og/` (Playwright) |
 | `r/` · `s/` · `l/` · `og/` · `vercel.json` | Páginas de vista previa (58), sus imágenes de 1200 × 630 y `cleanUrls`; todo generado, no se edita a mano |
-| `js/pantallas-cuestionario.js` | Cuestionario, resultado corto, subida del intento (`uploadQuiz`) y Mis respuestas |
+| `js/pantallas-cuestionario.js` | Cuestionario, resultado corto, subida del intento (`uploadQuiz`), el bloque «Tu informe» y Mis respuestas |
+| `js/data-perfiles.js` | `PERFILES` por área, `REFS`, `REFS_GENERALES` y `REFS_PENDIENTES` del informe PDF |
+| `js/informe.js` | Informe PDF: telarañas SVG, documento de `pdfmake` (`informeDoc`) y descarga bajo demanda (`descargarInforme`) |
+| `vendor/` | `pdfmake` 0.2.20 y las fuentes Source Serif 4 (TTF y `OFL.txt`); solo se cargan al pedir el informe |
+| `tools/recortar-fuentes.sh` | Recorta y regenera las fuentes de `vendor/fonts/` |
+| `docs/muestras/` | PDF de muestra del informe y `LEEME.md` para su revisión de contenido |
 | `sql/` | Copia de las migraciones aplicadas (`mapa_progreso`, `mapa_aprendizaje`) |
 | `tools/acomodar-mapa.mjs` | Acomoda los trazos del mapa (`--variant v\|h`) y escribe `js/data-lineas.js` |
 | `tests/` | Pruebas (ver abajo) |
@@ -278,21 +314,22 @@ Son scripts clásicos (ES5), no módulos, para que el sitio también abra desde 
 ## Pruebas
 
 ```sh
-node --test tests/*.test.mjs                  # 216 pruebas de lógica y contenido
+node --test tests/*.test.mjs                  # 269 pruebas de lógica y contenido
 node tests/e2e.cjs                            # flujo completo en Chromium con un Supabase falso
 SHOTS_DIR=/tmp/capturas node tests/e2e.cjs    # además guarda capturas en esa carpeta
 E2E_ONLY=visual SHOTS_DIR=/tmp/capturas node tests/e2e.cjs   # solo la revisión visual a 360, 390 y 1280 px
 E2E_ONLY=mapa3d SHOTS_DIR=/tmp/capturas node tests/e2e.cjs   # solo el mapa 3D (con capturas en claro y oscuro)
 ```
 
-`E2E_ONLY` también acepta `entrada`, `descubre`, `mapa`, `shared` y `cdn` para correr un solo grupo.
+`E2E_ONLY=informe node tests/e2e.cjs` corre solo el informe PDF (`INFORME_DIR=/ruta` conserva los PDF). `E2E_ONLY` también acepta `entrada`, `descubre`, `mapa`, `shared` y `cdn` para correr un solo grupo.
 
 - `tests/core.test.mjs` (102): cajas (incluido `ok: false` y los repasos adelantados), avance, `buildSession`, XP, racha, `mergeState`, días con valores raros, atajo, geometría del mapa, la fila de la vista docente, `lineForArea`, `suggestLine`, `whyAnswers` y `validQuiz`.
-- `tests/content.test.mjs` (42): integridad de las 38 estaciones y 12 líneas, reglas de preguntas, glosario y legibilidad del mapa, y las vistas previas generadas (etiquetas Open Graph y Twitter, imágenes de 1200 × 630, sin archivos de sobra, `vercel.json`).
+- `tests/content.test.mjs` (49): integridad de las 38 estaciones y 12 líneas, reglas de preguntas, las lecturas `c` y los perfiles del informe, glosario y legibilidad del mapa, y las vistas previas generadas (etiquetas Open Graph y Twitter, imágenes de 1200 × 630, sin archivos de sobra, `vercel.json`).
 - `tests/sellos.test.mjs` (2): los sellos SVG.
 - `tests/store.test.mjs` (35): `localStorage` (estado inválido, dos pestañas, cuota llena), `mapa.quiz` y su reclamo y marca de subida, `mapa.quizTip`, el orden de borrado y la sincronización con Supabase (fila de otra versión, fallas de red).
 - `tests/gestos.test.mjs` (18): `MapGestures` con un host y eventos falsos: arrastre, umbral de 6 px, clic de teclado tras un arrastre, pellizco y rueda hacia el punto, giro e inclinación, doble clic, teclado y atajos con Ctrl, Cmd o Alt.
-- `tests/quiz.test.mjs` (17): contenido y puntaje del cuestionario v3 (ver «Cómo agregar o cambiar una pregunta»), desempates, la prueba exhaustiva de empates y reparto, y el puntaje de la versión 2.
+- `tests/quiz.test.mjs` (24): contenido y puntaje del cuestionario v3 (ver «Cómo agregar o cambiar una pregunta»), desempates, la prueba exhaustiva de empates y reparto, y el puntaje de la versión 2.
+- `tests/informe.test.mjs` (37): `radarSvg`, el armado del documento del informe, la lectura, el plan, las preguntas para el tutor y las referencias.
 - `tests/e2e.cjs`: la entrada y sus dos puertas; la barra de 4 pestañas a 320 px; Descubre (invitación, cuestionario con teclado y «← Atrás», resultado corto con su altura, el foco con Tab no tapado por la barra en al menos 5 controles del resultado, el aviso sin animación con movimiento reducido, «Por qué te salió», línea sugerida, «Ver detalle», copiar, «Elegir como meta», Investigación y «Meta a…», tarjeta de Hoy, subida única del resultado al iniciar sesión, cerrar sesión con un resultado sin subir, dos pestañas que abren a la vez (con y sin Web Locks, 10 veces cada camino), Web Locks que lanzan o se rechazan, un insert colgado (con el tiempo límite acortado), rehacer el cuestionario con una subida en vuelo, fallas de la subida, sin `localStorage`, recarga e inicio de sesión a media pregunta, borrado desde otra pestaña, «Por qué te salió» con una sola respuesta, el foco que se queda en su botón al redibujar, un resultado ya subido que no cruza a otra cuenta, la marca que no se puede escribir, y Mis respuestas y la vista docente que se dejan al cerrar sesión o borrar en otra pestaña); transiciones (dirección, foco, navegaciones encadenadas y movimiento reducido); sesión con teclado, repasos con el reloj adelantado, mapa, atajo, cuenta (incluido cerrar sesión con y sin falla de sincronización y el cambio de cuenta en un mismo equipo), borrado (también desde otra pestaña y con la red colgada), sincronización sin `localStorage`, CDN de cuentas bloqueado o lento y vista docente. Sin `motion`, cada página prefiere movimiento reducido. Casi al final corre la revisión visual de todas las pantallas a 360 × 780, 390 × 844 y 1280 × 900, en tema claro y oscuro (incluidos la entrada con su tablero, el Pasaporte, el cierre de sesión con un sello nuevo y, además de lo siguiente, Descubre vacío, la pregunta 1, el resultado cerrado, abierto, con cuenta, con Investigación primero y con una línea «Meta a…», Hoy con la tarjeta, Yo con cuenta y Mis respuestas), que verifica que no haya scroll horizontal, que cada `.board-row` mida al menos 44 px de alto y que no haya errores de JavaScript y, con `SHOTS_DIR`, guarda `{ancho}-{tema}-{pantalla}.png` (página completa: la barra inferior fija aparece donde estaba la ventana). Justo antes de la revisión visual recorre la línea en miniatura de Hoy con cada una de las doce líneas como meta, a 320, 360 y 390 px, y falla si una etiqueta se corta, se parte a media palabra o se encima con otra; lo último que corre son los escenarios del CDN de cuentas bloqueado o lento.
 - `tests/fake-supabase.js` y `tests/fixtures/`: Supabase falso y las preguntas originales de Getnet.
 

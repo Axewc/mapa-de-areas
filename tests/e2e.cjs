@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { ESTACIONES } = require('../js/data-estaciones.js');
-const { todayYmd, addDays, weekKey, suggestLine, whyAnswers, lineForArea } = require('../js/core.js');
-const { scoreAnswers, SETS, AREAS } = require('../js/data-areas.js');
+const { todayYmd, addDays, weekKey, suggestLine, whyAnswers, lineForArea, informeReading } = require('../js/core.js');
+const { scoreAnswers, SETS, AREAS, RASGOS, traitScores, areaTraitProfile } = require('../js/data-areas.js');
 const { LINEAS } = require('../js/data-lineas.js');
 
 const INDEX_URL = 'file://' + path.resolve(__dirname, '../index.html');
@@ -47,7 +47,8 @@ async function setupRoutes(page) {
 const noHScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 // Abre el sitio. Por defecto sin sesión (la primera visita normal).
-// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion, query (texto que se añade a la URL, p. ej. '?ref=r-dat') }.
+// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion, query (texto que se añade a la URL, p. ej. '?ref=r-dat'), url }.
+// `url`: otra dirección para index.html (el informe se prueba por http, porque pdfmake baja las fuentes con XHR).
 // `local` es el texto que se guarda en localStorage antes de cargar (null: no se toca); `quiz`, lo mismo para «mapa.quiz».
 // Sin `motion`, la página prefiere movimiento reducido: las transiciones entre pantallas terminan en uno o dos cuadros.
 async function openHome(context, opts) {
@@ -76,7 +77,7 @@ async function openHome(context, opts) {
     local: o.local === undefined ? null : o.local, quiz: o.quiz === undefined ? null : o.quiz, key: KEY });
   if (!o.motion) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (o.clock) await page.clock.setFixedTime(new Date(o.clock));
-  await page.goto(INDEX_URL + (o.query || ''));
+  await page.goto((o.url || INDEX_URL) + (o.query || ''));
   await page.waitForSelector('#s-entrada:not([hidden]), #s-hoy:not([hidden]), #s-descubre:not([hidden]), #s-result:not([hidden])');
   return { page, errors };
 }
@@ -241,6 +242,7 @@ async function visualPass(browser, viewport, colorScheme) {
   await check('cuestionario-pregunta');
   await answerQuiz(page, '11111111');
   await check('cuestionario-resultado');
+  if (SHOTS) await page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, tag + '-informe-bloque.png'), animations: 'disabled' });
   await page.click('#s-result details.result-more > summary');
   await check('cuestionario-resultado-detalle');
   // Yo con cuenta: el correo, «Cerrar sesión» y Mis respuestas.
@@ -898,7 +900,7 @@ async function descubreScenarios(browser, setStep) {
   assert.equal(shape.h1, 1);
   assert.ok(shape.levels.includes(3), 'llega a h3');
   assert.deepEqual(shape.small, [], 'controles de menos de 44 px');
-  assert.ok(shape.height <= 1380, 'el resultado mide ' + shape.height + ' px a 390');
+  assert.ok(shape.height <= 1750, 'el resultado mide ' + shape.height + ' px a 390');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .why-a'), exp.why, '«Por qué te salió» coincide con whyAnswers');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .sr-only'), whyAnswers(SETS[3], exp.ans, exp.top).map((i) => SETS[3].qs[i].q + ': '), 'la pregunta, para lectores de pantalla');
   await checkLines(page, exp);
@@ -917,7 +919,7 @@ async function descubreScenarios(browser, setStep) {
   setStep('Descubre: con Tab, el foco no queda tapado por la barra inferior');
   await page.focus('#s-result #result-goal');
   const focused = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
     const f = await page.evaluate(() => {
       const e = document.activeElement;
@@ -928,8 +930,9 @@ async function descubreScenarios(browser, setStep) {
     focused.push(f.t);
     assert.ok(f.bottom <= f.bar, '«' + f.t + '» queda bajo la barra inferior (' + f.bottom + ' > ' + f.bar + ')');
   }
-  // Que no pase sin medir: recorre al menos 5 controles y llega hasta el último del resultado.
+  // Que no pase sin medir: recorre al menos 5 controles (también el nombre y «Descargar PDF») y llega hasta el último del resultado.
   assert.ok(focused.length >= 5, 'controles revisados: ' + focused.join(' | '));
+  assert.ok(focused.includes('Descargar PDF'), 'pasa por «Descargar PDF»: ' + focused.join(' | '));
   assert.equal(focused[focused.length - 1], 'Crear una cuenta en Yo', 'el último es el botón de #device-note');
 
   setStep('Descubre: «Ver detalle» plegado');
@@ -1040,7 +1043,7 @@ async function descubreScenarios(browser, setStep) {
   const ishape = await I.page.evaluate(resultShape);
   assert.deepEqual(ishape.jumps, []);
   assert.deepEqual(ishape.small, []);
-  assert.ok(ishape.height <= 1380, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
+  assert.ok(ishape.height <= 1750, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
   assert.deepEqual(I.errors, []);
   await ctxI.close();
 
@@ -1054,7 +1057,7 @@ async function descubreScenarios(browser, setStep) {
   await ML.page.click('#door-quiz');
   await answerQuiz(ML.page, mk);
   await checkLines(ML.page, me);
-  assert.ok((await ML.page.evaluate(resultShape)).height <= 1380);
+  assert.ok((await ML.page.evaluate(resultShape)).height <= 1750);
   assert.deepEqual(ML.errors, []);
   await ctxML.close();
 
@@ -1067,7 +1070,8 @@ async function descubreScenarios(browser, setStep) {
     await answerQuiz(P.page, keys);
     await P.page.waitForFunction(() => /No se pudo guardar en tu cuenta/.test(document.getElementById('save-note').textContent));
     const ph = (await P.page.evaluate(resultShape)).height;
-    assert.ok(ph <= 1380, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    assert.ok(ph <= 1750, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    console.log('  resultado ' + keys + ' con sesión y aviso de fallo: ' + ph + ' px a 390');
     assert.deepEqual(P.errors, []);
     await ctxP.close();
   }
@@ -3220,6 +3224,372 @@ async function entradaScenarios(browser, setStep) {
   await ctxF.close();
 }
 
+// ---------- Informe PDF ----------
+// pdfmake baja las fuentes por URL (XHR), que no funciona con file:// y page.route no intercepta file://. Por eso estos
+// escenarios sirven el repositorio con un servidor http estático en 127.0.0.1 (puerto al azar).
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+function staticServer(root) {
+  const http = require('node:http');
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = path.join(root, rel);
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, base: 'http://127.0.0.1:' + server.address().port })));
+}
+
+// Trayectoria de máximo texto: en cada pregunta, la opción con la lectura `c` más larga.
+function keysLongestC() {
+  return SETS[3].qs.map((q) => {
+    let b = 0;
+    q.opts.forEach((o, i) => { if ((o.c || '').length > (q.opts[b].c || '').length) b = i; });
+    return String(b + 1);
+  }).join('');
+}
+const quizFor = (keys) => JSON.stringify({ v: 3, t: 1762905600000, answers: keys.split('').map((k) => Number(k) - 1) });
+
+// Llama a descargarInforme en la página con el resultado guardado y las fuentes globales; espera la descarga.
+// -> { name, file, pages, text }
+async function downloadInforme(page, dir, tag, nombre) {
+  const [dl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30000 }),
+    page.evaluate((n) => descargarInforme({
+      answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: JSON.parse(localStorage.getItem('mapa.v2')),
+      nombre: n, hoy: '2026-12-05',
+      fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+    }), nombre)
+  ]);
+  const file = path.join(dir, 'informe-' + tag + '.pdf');
+  await dl.saveAs(file);
+  const { execFileSync } = require('node:child_process');
+  const info = execFileSync('pdfinfo', [file], { encoding: 'utf8' });
+  const pages = Number(/^Pages:\s+(\d+)/m.exec(info)[1]);
+  // Parte usada de la última página: el renglón más bajo (sin el pie) sobre la altura útil (carta, márgenes de 71 pt).
+  const bbox = execFileSync('pdftotext', ['-bbox', '-f', String(pages), '-l', String(pages), file, '-'], { encoding: 'utf8' });
+  const bajos = Array.from(bbox.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)"/g))
+    .filter((m) => Number(m[1]) < 792 - 71).map((m) => Number(m[2]));
+  return { name: dl.suggestedFilename(), file, bytes: fs.readFileSync(file), pages, usedLast: (Math.max(...bajos) - 71) / 650,
+    text: execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' }) };
+}
+// descargarInforme con el resultado guardado, sin esperar la descarga. -> 'resuelta' | 'rechazada'
+const intentoInforme = (page) => page.evaluate(() => descargarInforme({
+  answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: null, nombre: '', hoy: '2026-12-05',
+  fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+}).then(() => 'resuelta', () => 'rechazada'));
+
+// Lo que el bloque «Tu informe» debe decir para unas respuestas (calculado en Node).
+function informeEsperado(keys) {
+  const ans = keys.split('').map((k) => Number(k) - 1);
+  const ranked = scoreAnswers(ans, 3), mine = traitScores(ans, 3), prof = areaTraitProfile(ranked[0].key, 3);
+  return { lectura: informeReading(ranked, mine, prof, AREAS, RASGOS).join(' '), rasgos: mine.map((m) => RASGOS.find((r) => r.key === m.key).name + ': ' + m.pct + '%') };
+}
+// Contraste WCAG entre dos colores 'rgb(r, g, b)'.
+function contraste(a, b) {
+  const lum = (c) => {
+    const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((x) => { const n = Number(x) / 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+const ESTADOS_INFORME = { prep: 'Preparando tu informe…', listo: 'Listo: revisa tus descargas', error: 'No se pudo preparar el informe. Revisa tu conexión e inténtalo otra vez' };
+// Anota cada texto de #informe-estado y si el botón estaba desactivado en ese momento.
+const vigilarEstado = (page) => page.evaluate(() => {
+  window.__estados = [];
+  const est = document.getElementById('informe-estado'), btn = document.getElementById('informe-descargar');
+  new MutationObserver(() => window.__estados.push({ t: est.textContent, dis: btn.getAttribute('aria-disabled') === 'true' })).observe(est, { childList: true, characterData: true, subtree: true });
+});
+
+// El bloque «Tu informe» en la pantalla de resultado: forma, accesibilidad, temas, descarga desde el botón y errores.
+async function informeBloque(browser, url, setStep) {
+  setStep('informe: el bloque aparece al terminar el cuestionario');
+  const keys = keysFor('bak');
+  const exp = informeEsperado(keys);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const { page, errors } = await openHome(ctx, { url });
+  await page.click('#door-quiz');
+  await answerQuiz(page, keys);
+  await page.waitForSelector('#s-result #informe');
+  assert.equal(await page.textContent('#informe #informe-h'), 'Tu informe');
+  assert.equal(await page.locator('#informe svg').count(), 0, 'las telarañas no van en el bloque');
+  const figs = await page.evaluate(() => Array.from(document.querySelectorAll('#s-result details.result-more #informe-telas svg'), (s) => {
+    const doc = new DOMParser().parseFromString(s.outerHTML, 'image/svg+xml');
+    return { ok: doc.documentElement.nodeName === 'svg' && !doc.querySelector('parsererror'), role: s.getAttribute('role'), label: s.getAttribute('aria-label') || '',
+      ejes: Array.from(s.querySelectorAll('text'), (t) => t.textContent) };
+  }));
+  assert.equal(figs.length, 2, 'dos telarañas en «Ver detalle»');
+  figs.forEach((f) => { assert.ok(f.ok, 'SVG bien formado'); assert.equal(f.role, 'img'); assert.match(f.label, /%/, 'aria-label con cifras: ' + f.label); });
+  assert.deepEqual(figs[0].ejes.map((t) => t.replace(/\s+/g, '')), Object.keys(AREAS).map((k) => AREAS[k].corto.replace(/\s+/g, '')), 'ejes con los nombres cortos de las áreas');
+  assert.ok(Object.keys(AREAS).every((k) => figs[0].label.includes(AREAS[k].name)), 'el aria-label lleva los nombres completos');
+  assert.deepEqual(figs[1].ejes.map((t) => t.replace(/\s+/g, '')), RASGOS.map((r) => r.name.replace(/\s+/g, '')), 'ejes con los nombres de los rasgos');
+  assert.equal(await page.textContent('#more-figs-h'), 'Tus telarañas');
+  assert.ok(await page.evaluate(() => { const t = document.getElementById('informe-telas'); return !!(t.compareDocumentPosition(document.getElementById('more-bars-h')) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'las telarañas van antes de las barras');
+  assert.equal(await page.textContent('#informe-lectura'), exp.lectura, 'la lectura es informeReading');
+  assert.deepEqual(await textsOf(page, '#informe ul.sr-only#informe-rasgos li'), exp.rasgos, 'los seis rasgos con su porcentaje');
+  const forma = await page.evaluate(() => {
+    const inp = document.getElementById('informe-nombre'), lab = document.querySelector('label[for=informe-nombre]');
+    const btn = document.getElementById('informe-descargar'), est = document.getElementById('informe-estado');
+    return { lab: lab && lab.textContent, max: inp.getAttribute('maxlength'), ac: inp.getAttribute('autocomplete'), labels: inp.labels.length,
+      btn: btn.textContent, btnH: btn.getBoundingClientRect().height, live: est.getAttribute('aria-live'),
+      fine: Array.from(document.querySelectorAll('#informe p.fine'), (p) => p.textContent) };
+  });
+  assert.deepEqual({ lab: forma.lab, max: forma.max, ac: forma.ac, labels: forma.labels, btn: forma.btn, live: forma.live },
+    { lab: 'Tu nombre (opcional)', max: '60', ac: 'name', labels: 1, btn: 'Descargar PDF', live: 'polite' });
+  assert.ok(forma.btnH >= 44, 'el botón mide ' + forma.btnH + ' px');
+  assert.ok(forma.fine.includes('4 a 6 páginas · para guardarlo o llevarlo a tu tutor'));
+  const shape = await page.evaluate(resultShape);
+  assert.ok(shape.height <= 1750, 'el resultado con el informe mide ' + shape.height + ' px a 390');
+  assert.deepEqual(shape.small, []);
+  assert.deepEqual(shape.jumps, []);
+  console.log('  informe: resultado a 390 px = ' + shape.height + ' px');
+
+  setStep('informe: descargar desde el botón con nombre');
+  await page.fill('#informe-nombre', '  Ana  ');
+  await vigilarEstado(page);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#informe-descargar')]);
+  assert.match(dl.suggestedFilename(), /^informe-mapa-de-areas-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'informe-ui-'));
+  const file = path.join(dir, 'ui.pdf');
+  await dl.saveAs(file);
+  const texto = require('node:child_process').execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' });
+  assert.match(texto, /Preparado para Ana\s*\n/, 'el nombre recortado va en la portada');
+  await page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.listo);
+  const estados = await page.evaluate(() => window.__estados);
+  assert.ok(estados.some((e) => e.t === ESTADOS_INFORME.prep && e.dis), 'pasa por «Preparando…» con el botón desactivado: ' + JSON.stringify(estados));
+  assert.equal(await page.getAttribute('#informe-descargar', 'aria-disabled'), null, 'al terminar, el botón vuelve a funcionar');
+  const guardado = await page.evaluate(() => Object.keys(localStorage).filter((k) => /Ana/.test(localStorage.getItem(k)) || /Ana/.test(k)));
+  assert.deepEqual(guardado, [], 'el nombre no se guarda en localStorage');
+
+  setStep('informe: con el teclado, el foco se queda en el botón');
+  await vigilarEstado(page);
+  await page.focus('#informe-descargar');
+  await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.keyboard.press('Enter')]);
+  await page.waitForFunction((t) => window.__estados.some((e) => e.t === t), ESTADOS_INFORME.listo, { timeout: 30000 });
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'informe-descargar', 'el foco no se pierde');
+
+  setStep('informe: doble clic rápido da una sola descarga');
+  let bajadas = 0;
+  page.on('download', () => { bajadas++; });
+  await vigilarEstado(page);
+  await page.dblclick('#informe-descargar');
+  await page.waitForFunction((t) => window.__estados.some((e) => e.t === t), ESTADOS_INFORME.listo, { timeout: 30000 });
+  await page.waitForTimeout(300); // por si un segundo clic hubiera pedido otra descarga
+  assert.equal(bajadas, 1, 'un doble clic descarga una vez');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  setStep('informe: con pdfmake bloqueado, el botón avisa y se puede reintentar');
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const b = await openHome(ctxB, { url, quiz: quizFor(keys) });
+  await b.page.waitForSelector('#s-result #informe');
+  await b.page.route(/vendor\/pdfmake/, (r) => r.abort());
+  await b.page.click('#informe-descargar');
+  await b.page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.error);
+  assert.equal(await b.page.getAttribute('#informe-descargar', 'aria-disabled'), null, 'el botón se puede reintentar');
+  assert.equal(await b.page.textContent('#s-result h1'), AREAS.bak.name, 'el resultado sigue ahí');
+  assert.equal(await b.page.locator('#s-result details.result-more').count(), 1);
+  assert.deepEqual(b.errors, []);
+  await ctxB.close();
+
+  setStep('informe: Descubre con un resultado guardado muestra el bloque');
+  const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const d = await openHome(ctxD, { url, quiz: quizFor(keys), local: JSON.stringify(progressState()) });
+  await d.page.waitForSelector('#s-hoy:not([hidden])');
+  await d.page.click('#tabbar [data-tab=descubre]');
+  await d.page.waitForSelector('#s-result:not([hidden]) #informe');
+  assert.equal(await d.page.textContent('#informe-lectura'), exp.lectura);
+  assert.deepEqual(d.errors, []);
+  await ctxD.close();
+
+  for (const width of [320, 360, 390]) for (const cs of ['light', 'dark']) {
+    setStep('informe: el bloque a ' + width + ' px, tema ' + cs);
+    const c = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: cs, deviceScaleFactor: 1 });
+    const v = await openHome(c, { url, quiz: quizFor(keys) });
+    await v.page.waitForSelector('#s-result #informe');
+    assert.ok(await v.page.evaluate(noHScroll), 'sin scroll horizontal a ' + width);
+    if (SHOTS) await v.page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, 'informe-' + width + '-' + cs + '.png'), animations: 'disabled' });
+    const borde = await v.page.evaluate(() => [getComputedStyle(document.getElementById('informe-nombre')).borderTopColor, getComputedStyle(document.body).backgroundColor]);
+    assert.ok(contraste(borde[0], borde[1]) >= 3, 'el borde del nombre contrasta ' + contraste(borde[0], borde[1]).toFixed(2) + ':1 (' + cs + ')');
+    await v.page.click('#s-result details.result-more > summary');
+    await v.page.waitForFunction(() => document.getElementById('informe-telas').getBoundingClientRect().height > 100);
+    assert.ok(await v.page.evaluate(noHScroll), 'sin scroll horizontal con el detalle abierto a ' + width);
+    const m = await v.page.evaluate(() => {
+      const svgs = Array.from(document.querySelectorAll('#informe-telas svg'));
+      const r = svgs.map((x) => x.getBoundingClientRect());
+      const textos = svgs.map((x, i) => {
+        const esc = r[i].width / x.viewBox.baseVal.width;
+        return Array.from(x.querySelectorAll('text'), (t) => {
+          const b = t.getBoundingClientRect();
+          return { t: t.textContent, px: Number(t.getAttribute('font-size')) * esc, dentro: b.left >= r[i].left - 0.5 && b.right <= r[i].right + 0.5 && b.top >= r[i].top - 0.5 && b.bottom <= r[i].bottom + 0.5 };
+        });
+      });
+      const tu = svgs[1].querySelector('polygon');
+      const diam = svgs.map((x, i) => 2 * x.querySelector('circle:last-of-type').r.baseVal.value * r[i].width / x.viewBox.baseVal.width);
+      const solapes = [];
+      svgs.forEach((x) => {
+        const bs = Array.from(x.querySelectorAll('text'), (t) => ({ t: t.textContent, b: t.getBoundingClientRect() }));
+        for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+          const a = bs[i].b, c = bs[j].b;
+          if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) solapes.push(bs[i].t + ' / ' + bs[j].t);
+        }
+      });
+      return { top2: r[1].top, bottom1: r[0].bottom, textos, solapes, diam, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
+    });
+    assert.ok(m.top2 > m.bottom1, 'a ' + width + ' px las telarañas se apilan');
+    assert.deepEqual(m.solapes, [], 'etiquetas encimadas a ' + width);
+    m.textos.flat().forEach((t) => {
+      assert.ok(t.px >= 11.95, '«' + t.t + '» mide ' + t.px.toFixed(1) + ' px a ' + width);
+      assert.ok(t.dentro, '«' + t.t + '» se sale del lienzo a ' + width);
+    });
+    assert.notEqual(m.stroke, m.bg, 'el trazo de «tú» se distingue del fondo (' + cs + ')');
+    assert.notEqual(m.stroke, 'none');
+    if (SHOTS) { // el lienzo sale un poco del relleno de .more-body: se captura todo el ancho, sin la barra inferior
+      await v.page.addStyleTag({ content: '#tabbar { visibility: hidden; }' });
+      const bb = await v.page.evaluate(() => { const r = document.getElementById('informe-telas').getBoundingClientRect(); return { y: r.top + scrollY, h: r.height }; });
+      await v.page.screenshot({ path: path.join(SHOTS, 'telas-' + width + '-' + cs + '.png'), fullPage: true, clip: { x: 0, y: bb.y - 8, width, height: bb.h + 16 }, animations: 'disabled' });
+    }
+    if (cs === 'light') console.log('  telarañas a ' + width + ' px: etiquetas de ' + Math.min(...m.textos.flat().map((t) => t.px)).toFixed(1) + ' px o más; diámetros ' + m.diam.map((d) => Math.round(d)).join(' y ') + ' px');
+    assert.deepEqual(v.errors, []);
+    await c.close();
+  }
+}
+
+async function informeScenarios(browser, setStep) {
+  const os = require('node:os');
+  const dir = process.env.INFORME_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
+  fs.mkdirSync(dir, { recursive: true });
+  const { server, base } = await staticServer(path.resolve(__dirname, '..'));
+  const url = base + '/index.html';
+  try {
+    setStep('informe: lo que se baja bajo demanda pesa 2 MB o menos');
+    const vendor = path.resolve(__dirname, '../vendor');
+    const pesos = ['pdfmake/pdfmake.min.js'].concat(fs.readdirSync(path.join(vendor, 'fonts')).filter((f) => f.endsWith('.ttf')).map((f) => 'fonts/' + f))
+      .map((f) => fs.statSync(path.join(vendor, f)).size);
+    assert.equal(pesos.length, 5, 'pdfmake y cuatro fuentes');
+    const total = pesos.reduce((a, b) => a + b, 0);
+    assert.ok(total <= 2097152, 'pdfmake + fuentes: ' + total + ' bytes');
+    console.log('  informe: pdfmake + fuentes = ' + total + ' bytes');
+
+    setStep('informe: la primera carga no pide vendor/');
+    const ctx0 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const pedidas = [];
+    ctx0.on('request', (r) => pedidas.push(r.url())); // antes de abrir la página: cuenta también la carga inicial
+    const first = await openHome(ctx0, { url });
+    await first.page.click('#door-quiz');
+    await answerQuiz(first.page, '11111111');
+    assert.deepEqual(pedidas.filter((u) => u.includes('/vendor/')), [], 'nada de vendor/ antes de pedir el informe');
+    assert.deepEqual(first.errors, []);
+    await ctx0.close();
+
+    const trayectorias = [['bak', keysFor('bak'), 'Ana Pérez'], ['inv', keysFor('inv'), 'Ana Pérez'], ['con', keysFor('con'), ''],
+      ['max-c', keysLongestC(), 'María José Núñez de la Peña'], ['peor-hueco', '22423153', '']];
+    for (const [tag, keys, nombre] of trayectorias) {
+      setStep('informe: descargar el informe (' + tag + ', ' + keys + ')');
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+      const { page, errors } = await openHome(ctx, { url, quiz: quizFor(keys) });
+      await page.waitForSelector('#s-result:not([hidden])');
+      const r = await downloadInforme(page, dir, tag, nombre);
+      assert.equal(r.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'es un PDF');
+      assert.equal(r.name, 'informe-mapa-de-areas-2026-12-05.pdf');
+      assert.match(r.text, /Informe de orientación/);
+      if (nombre) assert.match(r.text, new RegExp(nombre));
+      console.log('  informe ' + tag + ': ' + r.pages + ' páginas, última usada al ' + Math.round(r.usedLast * 100) + '%, ' + r.bytes.length + ' bytes');
+      assert.ok(r.pages >= 4 && r.pages <= 6, tag + ': ' + r.pages + ' páginas');
+      // Holgura para las referencias (unos 8 a 15 renglones más): 5 páginas, o 6 con al menos un tercio libre en la última.
+      assert.ok(r.pages <= 5 || r.usedLast <= 2 / 3, tag + ': la última página está usada al ' + Math.round(r.usedLast * 100) + '%');
+      assert.equal(await page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'un solo script de pdfmake');
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+
+    await informeBloque(browser, url, setStep);
+
+    setStep('informe: pdfmake bloqueado y un segundo intento');
+    const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const b = await openHome(ctxB, { url, quiz: quizFor(keysFor('bak')) });
+    await b.page.waitForSelector('#s-result:not([hidden])');
+    const bloqueo = (r) => r.abort();
+    await b.page.route(/vendor\/pdfmake/, bloqueo);
+    const fallo = await b.page.evaluate(() => descargarInforme({
+      answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: null, nombre: '', hoy: '2026-12-05',
+      fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+    }).then(() => 'resuelta', () => 'rechazada'));
+    assert.equal(fallo, 'rechazada', 'sin pdfmake, descargarInforme se rechaza');
+    await b.page.unroute(/vendor\/pdfmake/, bloqueo);
+    const otra = await downloadInforme(b.page, dir, 'reintento', '');
+    assert.equal(otra.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el segundo intento descarga');
+    assert.equal(await b.page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'el script fallido no se queda en el DOM');
+    assert.deepEqual(b.errors, []);
+    await ctxB.close();
+
+    setStep('informe: fuentes bloqueadas y un segundo intento');
+    const ctxF = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const f = await openHome(ctxF, { url, quiz: quizFor(keysFor('bak')) });
+    await f.page.waitForSelector('#s-result:not([hidden])');
+    const sinFuentes = (r) => r.abort();
+    await f.page.route(/vendor\/fonts/, sinFuentes);
+    assert.equal(await intentoInforme(f.page), 'rechazada', 'sin fuentes, descargarInforme se rechaza');
+    await f.page.unroute(/vendor\/fonts/, sinFuentes);
+    const conFuentes = await downloadInforme(f.page, dir, 'reintento-fuentes', '');
+    assert.equal(conFuentes.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el segundo intento descarga');
+    assert.equal(await f.page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'pdfmake no se vuelve a inyectar');
+    assert.deepEqual(f.errors, []);
+    await ctxF.close();
+
+    setStep('informe: si pdfmake nunca termina, descargarInforme se rechaza al vencer la espera');
+    const ctxT = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const t = await openHome(ctxT, { url, quiz: quizFor(keysFor('bak')) });
+    await t.page.waitForSelector('#s-result:not([hidden])');
+    await t.page.evaluate(() => cargarPdfmake().then((pm) => {
+      descargarInforme.esperaMs = 300;
+      pm.createPdf = () => ({ download() {} }); // nunca llama de vuelta
+    }));
+    assert.equal(await intentoInforme(t.page), 'rechazada', 'se rechaza por tiempo');
+
+    setStep('informe: si el script de pdfmake se cuelga (sin load ni error), descargarInforme se rechaza y se puede reintentar');
+    const ctxH = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const h = await openHome(ctxH, { url, quiz: quizFor(keysFor('bak')) });
+    await h.page.waitForSelector('#s-result:not([hidden])');
+    const colgado = () => {}; // nunca responde
+    await h.page.route(/vendor\/pdfmake/, colgado);
+    await h.page.evaluate(() => { cargarPdfmake.esperaMs = 500; });
+    assert.equal(await intentoInforme(h.page), 'rechazada', 'la carga colgada termina en rechazo');
+    assert.equal(await h.page.locator('script[src*="vendor/pdfmake"]').count(), 0, 'el script colgado se quita');
+    await h.page.unroute(/vendor\/pdfmake/, colgado);
+    await h.page.evaluate(() => { cargarPdfmake.esperaMs = 60000; });
+    const tras = await downloadInforme(h.page, dir, 'tras-colgado', '');
+    assert.equal(tras.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el reintento descarga');
+    assert.deepEqual(h.errors, []);
+    await ctxH.close();
+
+    setStep('informe: un rechazo ajeno a pdfmake no hace fallar la descarga');
+    await t.page.evaluate(() => {
+      window.pdfMake.createPdf = () => ({ download(nombre, cb) { Promise.reject(new Error('otra cosa')); setTimeout(cb, 100); } });
+    });
+    assert.equal(await intentoInforme(t.page), 'resuelta', 'el rechazo de otra parte de la página no cuenta');
+    await ctxT.close();
+
+    setStep('informe: dos llamadas seguidas inyectan un solo script');
+    const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const d = await openHome(ctxD, { url });
+    await d.page.route(/vendor\/pdfmake/, async (r) => { await new Promise((ok) => setTimeout(ok, 500)); await r.continue(); });
+    const dos = await d.page.evaluate(() => {
+      const a = cargarPdfmake(), c = cargarPdfmake();
+      const n = document.querySelectorAll('script[src*="vendor/pdfmake"]').length;
+      return Promise.all([a, c]).then((x) => ({ n, mismo: x[0] === x[1], fonts: Object.keys(x[0].fonts || {}),
+        despues: document.querySelectorAll('script[src*="vendor/pdfmake"]').length }));
+    });
+    assert.deepEqual(dos, { n: 1, mismo: true, fonts: ['SourceSerif'], despues: 1 });
+    assert.deepEqual(d.errors, []);
+    await ctxD.close();
+  } finally {
+    server.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -3231,6 +3601,7 @@ async function main() {
     if (process.env.E2E_ONLY === 'anden') { await andenScenarios(browser, (t) => { step = t; }); console.log('e2e (solo anden): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
+    if (process.env.E2E_ONLY === 'informe') { await informeScenarios(browser, (t) => { step = t; }); console.log('e2e (solo informe): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
       for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
@@ -3744,6 +4115,8 @@ async function main() {
       }
     }
     await cdnScenarios(browser, (t) => { step = t; });
+
+    await informeScenarios(browser, (t) => { step = t; });
     console.log('e2e: OK');
   } catch (e) {
     console.error('e2e: FALLÓ en «' + step + '»');
