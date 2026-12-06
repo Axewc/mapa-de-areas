@@ -11,10 +11,10 @@ var PERFILES = {
     exito: 'Se nota en que la gente confía en tus cifras y las usa para decidir, y en que los reportes llegan a tiempo sin rehacerse. También cuentan las horas de trabajo manual que quitaste al automatizar.',
     blandas: [
       { n: 'Curiosidad por el negocio', d: 'Un número solo sirve si entiendes qué pregunta responde.' },
-      { n: 'Comunicación clara', d: 'Explicas una gráfica en pocas palabras a alguien que no sabe SQL.' },
+      { n: 'Confidencialidad', d: 'Manejas datos de personas, ventas o salarios que no deben salir de donde están.' },
       { n: 'Atención al detalle', d: 'Un filtro mal puesto cambia una cifra que alguien va a presentar.' },
       { n: 'Saber preguntar', d: 'Las peticiones llegan vagas, y aclararlas antes de empezar ahorra días.' },
-      { n: 'Paciencia', d: 'Limpiar datos es lento y repetitivo, y casi nadie lo ve.' }
+      { n: 'Constancia ante lo repetitivo', d: 'Limpiar datos es lento y repetitivo, y es la base de todo lo demás.' }
     ],
     tecnicas: [
       { n: 'SQL y bases de datos relacionales', d: 'Consultas con uniones, agrupaciones y filtros: la herramienta de todos los días.' },
@@ -35,18 +35,18 @@ var PERFILES = {
       { n: 'Escepticismo sano', d: 'Un resultado demasiado bueno casi siempre esconde un error en los datos.' },
       { n: 'Explicar a no especialistas', d: 'Cuentas qué hace el modelo, qué tan seguro es y en qué se equivoca.' },
       { n: 'Tolerancia a la frustración', d: 'La mayoría de los experimentos no mejoran nada, y eso también es información.' },
-      { n: 'Orden', d: 'Sin notas de qué probaste y con qué datos, no puedes repetir un resultado.' },
+      { n: 'Registro de experimentos', d: 'Sin notas de qué probaste y con qué datos, no puedes repetir un resultado.' },
       { n: 'Criterio para elegir lo simple', d: 'A veces una regla sencilla resuelve mejor que un modelo.' }
     ],
     tecnicas: [
       { n: 'Python y SQL', d: 'Para explorar, preparar datos y entrenar modelos; las vacantes casi siempre los piden juntos.' },
       { n: 'Modelos supervisados y no supervisados', d: 'Regresión, clasificación y agrupamiento, con scikit-learn como punto de partida.' },
-      { n: 'Evaluación de modelos', d: 'Elegir la métrica adecuada, separar datos de prueba y detectar sobreajuste.' },
+      { n: 'Evaluación e interpretación de modelos', d: 'Elegir la métrica adecuada, separar datos de prueba, detectar sobreajuste y explicar qué variables pesan (por ejemplo, con SHAP).' },
       { n: 'Estadística aplicada', d: 'Probabilidad, muestreo e intervalos para saber si una diferencia es real.' },
-      { n: 'Fundamentos de LLM y RAG', d: 'Usar modelos de lenguaje con documentos propios y medir si responden bien.' }
+      { n: 'Fundamentos de LLM y RAG', d: 'Usar modelos de lenguaje con documentos propios y medir si responden bien; casi toda la documentación está en inglés.' }
     ],
     cansa: 'Pasas mucho más tiempo preparando datos y esperando entrenamientos que diseñando modelos, y muchos experimentos terminan sin mejora. Si imaginas un trabajo hecho sobre todo de matemáticas, la parte operativa puede sorprenderte.',
-    ia: 'Los modelos de lenguaje grandes cambiaron el día a día: muchos problemas que antes pedían entrenar un modelo propio hoy se resuelven adaptando uno existente. Por eso las vacantes ya piden evaluar respuestas generativas y usar RAG, además de lo clásico. La estadística y la evaluación siguen siendo lo que te deja distinguir un sistema que funciona de uno que solo lo parece.',
+    ia: 'Los modelos de lenguaje grandes cambiaron el día a día: muchos problemas que antes pedían entrenar un modelo propio hoy se resuelven adaptando uno existente. Por eso varias vacantes, incluidas algunas de este mapa, ya piden evaluar respuestas generativas y usar RAG, además de lo clásico. La estadística y la evaluación siguen siendo lo que te deja distinguir un sistema que funciona de uno que solo lo parece.',
     refs: []
   },
   bak: {
@@ -55,9 +55,9 @@ var PERFILES = {
     exito: 'Se nota en que lo que entregas funciona, no rompe lo que ya existía y otra persona puede entenderlo y mantenerlo. Con el tiempo también cuenta que tus servicios respondan rápido y fallen poco.',
     blandas: [
       { n: 'Recibir revisiones sin tomarlo personal', d: 'Las revisiones de código son diarias y son la forma más rápida de aprender.' },
-      { n: 'Comunicación escrita', d: 'Describir bien un error o un cambio en un ticket ahorra reuniones.' },
-      { n: 'Pedir ayuda a tiempo', d: 'Atorarte un día entero en silencio cuesta más que preguntar.' },
-      { n: 'Explicar decisiones a personas no técnicas', d: 'A veces debes contar a alguien de negocio por qué algo tarda o no conviene.' },
+      { n: 'Leer código ajeno con paciencia', d: 'La mayor parte del código con el que trabajas ya existía cuando llegaste.' },
+      { n: 'Pedir ayuda pronto', d: 'Atorarte un día entero en silencio cuesta más que preguntar.' },
+      { n: 'Estimar y avisar a tiempo', d: 'Decir cuánto te tomará algo, y avisar en cuanto ves que no alcanza, ordena a todo el equipo.' },
       { n: 'Hacerte cargo de lo que entregas', d: 'Si algo falla en producción, ayudas a encontrar la causa.' }
     ],
     tecnicas: [
@@ -67,19 +67,19 @@ var PERFILES = {
       { n: 'Git y GitHub', d: 'Ramas, commits y pull requests para trabajar en equipo sin pisarse.' },
       { n: 'Pruebas automatizadas', d: 'Pruebas que corren solas y avisan si un cambio rompió algo.' }
     ],
-    cansa: 'Buena parte del trabajo es mantener y corregir código antiguo, no crear desde cero, y un error puede tardar horas en encontrarse. Tu trabajo rara vez se ve: cuando todo funciona, nadie lo nota.',
+    cansa: 'Buena parte del trabajo es mantener y corregir código antiguo, no crear desde cero, y un error puede tardar horas en encontrarse. Al cierre de un sprint o antes de un lanzamiento, los cambios urgentes se acumulan.',
     ia: 'Los asistentes de código ya escriben funciones, pruebas y consultas a partir de una descripción, y eso acelera las tareas repetitivas. Pasas más tiempo leyendo y revisando código generado y menos escribiéndolo línea por línea. Por eso pesan más los fundamentos: sin ellos no sabes si lo que te dio el asistente es correcto o seguro.',
     refs: []
   },
   web: {
-    dia: 'Tu semana mezcla pantallas y servidor: armas una vista en React o Vue, la conectas con una API y ajustas la base de datos si hace falta. Pruebas cómo se ve en el celular, corriges detalles que reportó alguien que la usó y publicas el cambio. Seguido platicas con diseño o con producto para decidir qué versión sale primero.',
+    dia: 'Tu semana mezcla pantallas y servidor: armas una vista en React o Vue, la conectas con una API y ajustas la base de datos si hace falta. Pruebas cómo se ve en el celular, corriges detalles que reportó alguien que la usó y publicas el cambio. Con frecuencia platicas con diseño o con producto para decidir qué versión sale primero.',
     equipo: 'Trabajas con diseñadores, con quien define el producto y con otros desarrolladores; en una startup o un equipo chico puede que hagas un poco de todo. El contacto con usuarios o clientes suele ser más directo que en backend.',
     exito: 'Se nota cuando la gente usa lo que hiciste sin pedir ayuda y vuelve a usarlo. Cuenta más entregar seguido, en partes pequeñas que funcionan, que una versión perfecta que tarda meses.',
     blandas: [
       { n: 'Empatía con quien usa la app', d: 'Lo que a ti te parece obvio puede confundir a otra persona.' },
-      { n: 'Recibir comentarios sobre lo que se ve', d: 'Todos opinan de una pantalla; separar lo útil del gusto personal es parte del trabajo.' },
+      { n: 'Tolerancia al cambio', d: 'Una pantalla terminada puede cambiar la próxima semana por lo que aprendiste de los usuarios.' },
       { n: 'Priorizar', d: 'Siempre hay más ideas que tiempo, y decidir qué va primero se aprende.' },
-      { n: 'Traducir entre diseño, negocio y código', d: 'Conviertes una petición en algo construible y explicas lo que no conviene.' },
+      { n: 'Colaborar con diseño', d: 'Partes de bocetos ajenos y cuidas que lo construido respete su intención.' },
       { n: 'Autonomía', d: 'En equipos pequeños nadie te dice cada paso: avanzas y preguntas lo justo.' }
     ],
     tecnicas: [
@@ -90,12 +90,12 @@ var PERFILES = {
       { n: 'Pruebas y accesibilidad básica', d: 'Que la app funcione en distintos dispositivos y se pueda usar con teclado o lector de pantalla.' }
     ],
     cansa: 'Los requisitos cambian seguido y a veces rehaces una pantalla que ya estaba terminada. Seguirle el paso a herramientas que cambian rápido también cansa, aunque no hace falta aprender todo lo nuevo.',
-    ia: 'Las herramientas de IA ya generan interfaces completas a partir de una descripción o un boceto, así que una primera versión sale mucho más rápido. El valor se mueve hacia decidir qué construir, cuidar la experiencia y revisar que el código generado sea mantenible y accesible. También hay cada vez más productos con IA adentro, y alguien tiene que integrarla bien.',
+    ia: 'Las herramientas de IA ya generan una primera versión de una interfaz a partir de una descripción o un boceto, y eso acelera mucho el arranque. El valor se mueve hacia decidir qué construir, cuidar la experiencia y revisar que el código generado sea mantenible y accesible. También hay cada vez más productos con IA adentro, y alguien tiene que integrarla bien.',
     refs: []
   },
   rsk: {
     dia: 'Trabajas entre hojas de cálculo, bases de datos y modelos: revisas información de pólizas o siniestros, calculas cuánto podría perderse en distintos escenarios y preparas el soporte para fijar un precio o aceptar un riesgo. Simular escenarios con datos históricos y anotar los supuestos es parte habitual de la semana. En suscripción, además, revisas solicitudes concretas y decides con criterios técnicos si se aceptan y en qué condiciones.',
-    equipo: 'Trabajas con actuarios, suscriptores y áreas de finanzas, y a veces con reaseguradoras o agentes; muchos vienen de actuaría o ingeniería, no de computación. Tu programación suele valorarse mucho porque automatiza cálculos que antes se hacían a mano.',
+    equipo: 'Trabajas con actuarios, suscriptores y áreas de finanzas, y a veces con reaseguradoras o agentes; muchos vienen de actuaría o ingeniería, no de computación. Saber programar suele valorarse mucho porque automatiza cálculos que antes se hacían a mano.',
     exito: 'Lo que cuenta es que tus estimaciones se sostengan cuando llegan los datos reales y que tus supuestos estén claros y se puedan auditar. Un error aquí cuesta dinero, así que la precisión pesa más que la velocidad.',
     blandas: [
       { n: 'Rigor con los supuestos', d: 'Un supuesto mal anotado puede cambiar un precio o una reserva.' },
@@ -108,8 +108,8 @@ var PERFILES = {
       { n: 'Probabilidad y estadística', d: 'Distribuciones, valores esperados y eventos raros pero costosos.' },
       { n: 'Simulación (Monte Carlo)', d: 'Ver miles de escenarios posibles en lugar de uno solo.' },
       { n: 'Python o R, y SQL', d: 'Trabajar con historiales de pólizas y siniestros sin depender solo de hojas de cálculo.' },
-      { n: 'Excel avanzado', d: 'Sigue siendo la herramienta común del sector; muchos modelos y reportes viven ahí.' },
-      { n: 'Nociones de administración de riesgos y finanzas', d: 'Conceptos como prima, reserva y reaseguro, que aparecen en cada conversación.' }
+      { n: 'Evaluación de riesgos físicos', d: 'Leer reportes de inspección de plantas e instalaciones y entender qué puede fallar, que es lo que revisa un suscriptor de daños.' },
+      { n: 'Nociones de administración de riesgos y finanzas', d: 'Conceptos como prima, reserva y reaseguro, que aparecen en cada conversación, y bastante lectura en inglés.' }
     ],
     cansa: 'En temporadas de renovaciones o cierres el trabajo puede volverse repetitivo, y la regulación obliga a documentar mucho. Los cambios de sistemas suelen ir lento porque un error tiene consecuencias financieras.',
     ia: 'En seguros, la IA se usa para leer documentos como pólizas y reportes de siniestros, para encontrar patrones en muchos datos y para acelerar la programación. Las decisiones sobre riesgo siguen necesitando a alguien que entienda los supuestos y responda por ellos. Que un modelo se pueda explicar pesa mucho en este sector.',
@@ -117,35 +117,35 @@ var PERFILES = {
   },
   con: {
     dia: 'Tu semana se reparte entre reuniones con el cliente para entender cómo trabaja, documentos donde levantas requisitos y diagramas de procesos, y trabajo técnico: configurar una herramienta, probar una solución o revisar lo que entrega el equipo de desarrollo. Es común cambiar de proyecto o de cliente cada pocos meses. En los primeros años se hace mucho análisis, pruebas y documentación.',
-    equipo: 'Trabajas en un equipo de proyecto con un líder o gerente, otros consultores y desarrolladores, y del otro lado con personas del cliente de distintas áreas. Pasas buena parte del tiempo traduciendo entre lo que el negocio necesita y lo que el equipo técnico puede construir.',
-    exito: 'Te evalúan por que el cliente quede satisfecho, el proyecto se entregue en tiempo y dentro de lo acordado, y tus entregables (requisitos, pruebas, presentaciones) no tengan que rehacerse.',
+    equipo: 'Trabajas en un equipo de proyecto con un líder o gerente, otros consultores y desarrolladores, y del otro lado con personas del cliente de distintas áreas. Pasas buena parte del tiempo traduciendo entre lo que el negocio necesita y lo que el equipo técnico puede construir. Si el puesto es de analista de negocio dentro de una empresa, tus «clientes» son otras áreas de la misma compañía y el proyecto cambia con menos frecuencia.',
+    exito: 'Te evalúan por la satisfacción del cliente, por entregar en tiempo y dentro de lo acordado, y porque tus entregables (requisitos, pruebas, presentaciones) no tengan que rehacerse.',
     blandas: [
       { n: 'Escuchar y hacer buenas preguntas', d: 'El cliente rara vez describe su problema real a la primera.' },
-      { n: 'Presentar con claridad', d: 'Expones avances y propuestas a gente que no es técnica y tiene poco tiempo.' },
+      { n: 'Facilitar reuniones', d: 'Sacas acuerdos de juntas con personas de varias áreas que quieren cosas distintas.' },
       { n: 'Adaptabilidad', d: 'Cada cliente tiene otra cultura, otras herramientas y otro ritmo.' },
       { n: 'Organización', d: 'Llevas varias tareas, entregas y fechas a la vez.' },
       { n: 'Manejo de expectativas', d: 'Decir a tiempo lo que no se puede hacer evita conflictos después.' }
     ],
     tecnicas: [
-      { n: 'Requisitos y herramientas de diagramación', d: 'Documentar qué necesita el cliente y dibujar sus procesos para que todos entiendan lo mismo.' },
+      { n: 'Levantamiento de requisitos y diagramación de procesos', d: 'Documentar qué necesita el cliente y dibujar sus procesos para que todos entiendan lo mismo.' },
       { n: 'Metodologías ágiles', d: 'Scrum o Kanban para entregar por partes y ajustar con el cliente.' },
       { n: 'Bases de datos relacionales y Excel', d: 'Consultar y cruzar información del cliente para sustentar un diagnóstico.' },
       { n: 'Desarrollo básico en Java o web', d: 'Lo suficiente para entender lo que construye el equipo y armar prototipos o pruebas.' },
       { n: 'Redes y nube a nivel general', d: 'Entender cómo se conectan los sistemas de una empresa para proponer soluciones realistas.' }
     ],
-    cansa: 'Los tiempos los pone el cliente, así que hay temporadas de mucha presión y de documentación extensa. Cambiar seguido de proyecto también significa empezar de nuevo con gente distinta varias veces al año, algo que puede cansar si prefieres profundizar en un solo sistema.',
+    cansa: 'Los tiempos los pone el cliente, así que hay temporadas de mucha presión y de documentación extensa. Cambiar de proyecto a menudo también significa empezar de nuevo con gente distinta varias veces al año, algo que puede cansar si prefieres profundizar en un solo sistema.',
     ia: 'La IA ya ayuda a redactar documentos, resumir reuniones y armar prototipos rápidos, tareas que ocupaban buena parte del tiempo de un consultor junior. Al mismo tiempo, muchas empresas buscan consultoría justo para saber cómo adoptar IA, lo que abre proyectos nuevos. Lo que más pesa es entender el problema del cliente y recomendar con criterio cuándo la IA conviene y cuándo no.',
     refs: []
   },
   sec: {
-    dia: 'En un puesto de entrada, típicamente en un centro de operaciones de seguridad (SOC), tu turno se va en revisar alertas en un SIEM, investigar si son ataques reales o falsas alarmas y documentar lo que encontraste. Otros días revisas configuraciones, das seguimiento a parches o corres escaneos de vulnerabilidades. Cuando hay un incidente, sigues un procedimiento y escalas a alguien con más experiencia.',
+    dia: 'En un puesto de entrada, por lo general en un centro de operaciones de seguridad (SOC), tu turno se va en revisar alertas en un SIEM, investigar si son ataques reales o falsas alarmas y documentar lo que encontraste. Otros días revisas configuraciones, das seguimiento a parches o corres escaneos de vulnerabilidades. Cuando hay un incidente, sigues un procedimiento y escalas a alguien con más experiencia.',
     equipo: 'Trabajas con otros analistas de tu turno y con un nivel superior que atiende lo más complejo, y te coordinas con infraestructura y desarrollo para corregir lo que encuentras. A veces explicas un riesgo a áreas que preferirían no cambiar nada.',
-    exito: 'Haces bien tu trabajo si detectas a tiempo lo importante sin ahogarte en falsas alarmas, documentas bien cada caso y los incidentes se contienen rápido. Cuando nada grave pasa, en parte es por ese trabajo, aunque no se vea.',
+    exito: 'Haces bien tu trabajo si detectas a tiempo lo importante sin ahogarte en falsas alarmas, documentas bien cada caso y los incidentes se contienen rápido. Con el tiempo también cuenta que propongas mejoras para que el mismo tipo de alerta no se repita.',
     blandas: [
       { n: 'Calma bajo presión', d: 'En un incidente hay que seguir el procedimiento aunque todo parezca urgente.' },
-      { n: 'Curiosidad persistente', d: 'Investigar una alerta es seguir pistas hasta entender qué pasó.' },
+      { n: 'Constancia para investigar', d: 'Entender una alerta es seguir pistas, a veces durante horas, hasta saber qué pasó.' },
       { n: 'Ética y discreción', d: 'Tienes acceso a información sensible y a técnicas que podrían hacer daño.' },
-      { n: 'Escritura clara', d: 'Tus reportes los leen otros equipos, auditores y a veces directivos.' },
+      { n: 'Pensar como atacante', d: 'Preguntarte cómo abusarías de un sistema te ayuda a ver dónde es débil.' },
       { n: 'Aprendizaje continuo', d: 'Las amenazas y las herramientas cambian cada año.' }
     ],
     tecnicas: [

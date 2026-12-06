@@ -395,7 +395,7 @@ test('cada opción v3 tiene una lectura c', () => {
 // Perfiles por área (js/data-perfiles.js). Las referencias están pendientes de verificar:
 // con REFS_PENDIENTES en true se aceptan 0 refs; en false cada área necesita de 1 a 3.
 const cargaPerfiles = () => require('../js/data-perfiles.js');
-const sinAcentos = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const sinAcentos = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const hoyISO = () => {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -463,7 +463,7 @@ test('las técnicas de cada área con línea comparten al menos una palabra clav
     if (lineas.length === 0) continue;
     const asks = sinAcentos(lineas.flatMap(l => l.asks).join(' '));
     const coincide = PERFILES[k].tecnicas.some(t =>
-      sinAcentos(t.n).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 5).some(w => asks.includes(w)));
+      sinAcentos(t.n).split(/[^a-z0-9]+/).filter(w => w.length >= 5).some(w => asks.includes(w)));
     assert.ok(coincide, k + ': ninguna técnica coincide con los asks de sus líneas');
   }
 });
