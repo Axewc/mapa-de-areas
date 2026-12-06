@@ -2653,7 +2653,7 @@ const ESTADOS_INFORME = { prep: 'Preparando tu informe…', listo: 'Listo: revis
 const vigilarEstado = (page) => page.evaluate(() => {
   window.__estados = [];
   const est = document.getElementById('informe-estado'), btn = document.getElementById('informe-descargar');
-  new MutationObserver(() => window.__estados.push({ t: est.textContent, dis: btn.disabled })).observe(est, { childList: true, characterData: true, subtree: true });
+  new MutationObserver(() => window.__estados.push({ t: est.textContent, dis: btn.getAttribute('aria-disabled') === 'true' })).observe(est, { childList: true, characterData: true, subtree: true });
 });
 
 // El bloque «Tu informe» en la pantalla de resultado: forma, accesibilidad, temas, descarga desde el botón y errores.
@@ -2712,9 +2712,16 @@ async function informeBloque(browser, url, setStep) {
   await page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.listo);
   const estados = await page.evaluate(() => window.__estados);
   assert.ok(estados.some((e) => e.t === ESTADOS_INFORME.prep && e.dis), 'pasa por «Preparando…» con el botón desactivado: ' + JSON.stringify(estados));
-  assert.equal(await page.isDisabled('#informe-descargar'), false, 'al terminar, el botón vuelve a funcionar');
+  assert.equal(await page.getAttribute('#informe-descargar', 'aria-disabled'), null, 'al terminar, el botón vuelve a funcionar');
   const guardado = await page.evaluate(() => Object.keys(localStorage).filter((k) => /Ana/.test(localStorage.getItem(k)) || /Ana/.test(k)));
   assert.deepEqual(guardado, [], 'el nombre no se guarda en localStorage');
+
+  setStep('informe: con el teclado, el foco se queda en el botón');
+  await vigilarEstado(page);
+  await page.focus('#informe-descargar');
+  await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.keyboard.press('Enter')]);
+  await page.waitForFunction((t) => window.__estados.some((e) => e.t === t), ESTADOS_INFORME.listo, { timeout: 30000 });
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'informe-descargar', 'el foco no se pierde');
 
   setStep('informe: doble clic rápido da una sola descarga');
   let bajadas = 0;
@@ -2734,7 +2741,7 @@ async function informeBloque(browser, url, setStep) {
   await b.page.route(/vendor\/pdfmake/, (r) => r.abort());
   await b.page.click('#informe-descargar');
   await b.page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.error);
-  assert.equal(await b.page.isDisabled('#informe-descargar'), false, 'el botón se puede reintentar');
+  assert.equal(await b.page.getAttribute('#informe-descargar', 'aria-disabled'), null, 'el botón se puede reintentar');
   assert.equal(await b.page.textContent('#s-result h1'), AREAS.bak.name, 'el resultado sigue ahí');
   assert.equal(await b.page.locator('#s-result details.result-more').count(), 1);
   assert.deepEqual(b.errors, []);
@@ -2831,7 +2838,7 @@ async function informeScenarios(browser, setStep) {
     await ctx0.close();
 
     const trayectorias = [['bak', keysFor('bak'), 'Ana Pérez'], ['inv', keysFor('inv'), 'Ana Pérez'], ['con', keysFor('con'), ''],
-      ['max-c', keysLongestC(), 'María José Núñez de la Peña']];
+      ['max-c', keysLongestC(), 'María José Núñez de la Peña'], ['peor-hueco', '22423153', '']];
     for (const [tag, keys, nombre] of trayectorias) {
       setStep('informe: descargar el informe (' + tag + ', ' + keys + ')');
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });

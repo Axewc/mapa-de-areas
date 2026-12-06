@@ -100,7 +100,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .btn.ghost { background: var(--panel); color: var(--ink); border-color: var(--line); }
 .btn.ghost:hover { border-color: var(--ink); filter: none; }
 .btn.danger { color: var(--bad); border-color: currentColor; }
-.btn[disabled] { opacity: 0.6; cursor: default; }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .linkbtn { background: none; border: 0; padding: 0.25rem 0; min-height: 44px; color: var(--muted); font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; }
 .linkbtn:hover { color: var(--ink); }
 .linkbtn[disabled] { visibility: hidden; }

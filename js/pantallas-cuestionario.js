@@ -29,6 +29,8 @@ var uploadingUid = null; // y a qué cuenta (otra cuenta lo sube aparte, aunque 
 var uploadingP = null; // promesa de esa subida (la devuelve uploadQuiz() si se pide otra vez el mismo intento y cuenta)
 var copyTimer = null;
 var informeEnCurso = false; // hay un PDF preparándose: el botón (aunque se redibuje el resultado) no pide otro
+var informeAns = null; // respuestas del PDF que se prepara: el aviso solo se muestra en el resultado de esas respuestas
+var informeVisto = null; // respuestas del bloque «Tu informe» que está en pantalla
 var SAVED_NOTE = 'Guardado en tu cuenta.';
 var OTHER_NOTE = 'Este resultado se guardó en otra cuenta; no se sube a la tuya.';
 var QUIZ_LOCK = 'mapa.quiz.upload'; // Web Lock que hace exclusiva la subida entre pestañas
@@ -413,7 +415,9 @@ function informeBlock(ans, ranked, mine, prof, nombre) {
   if (nombre) input.value = nombre;
   var btn = el('button', { class: 'btn', id: 'informe-descargar', type: 'button', text: 'Descargar PDF' });
   var estado = el('p', { class: 'small', id: 'informe-estado', 'aria-live': 'polite' });
-  if (informeEnCurso) { btn.disabled = true; estado.textContent = INFORME_MSG.prep; }
+  informeVisto = ans;
+  // aria-disabled y no disabled: un botón desactivado pierde el foco del teclado (se va a <body>).
+  if (informeEnCurso && sameAnswers(informeAns, ans)) { btn.setAttribute('aria-disabled', 'true'); estado.textContent = INFORME_MSG.prep; }
   btn.addEventListener('click', function () { informeDescargar(ans); });
 
   return el('section', { class: 'stack tight informe', id: 'informe', 'aria-labelledby': 'informe-h' },
@@ -426,15 +430,18 @@ function informeBlock(ans, ranked, mine, prof, nombre) {
 }
 
 // Se buscan los nodos al terminar: el resultado pudo redibujarse mientras se preparaba el PDF.
+// Si en pantalla ya hay otro resultado (se volvió a hacer el cuestionario), no se le pone el aviso de este PDF.
 function informeAviso(msg, busy) {
+  if (!informeVisto || !sameAnswers(informeAns, informeVisto)) return;
   var b = document.getElementById('informe-descargar'), e = document.getElementById('informe-estado');
-  if (b) b.disabled = busy;
+  if (b) { if (busy) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }
   if (e) e.textContent = msg;
 }
 
 function informeDescargar(ans) {
   if (informeEnCurso) return;
   informeEnCurso = true;
+  informeAns = ans.slice();
   informeAviso(INFORME_MSG.prep, true);
   var input = document.getElementById('informe-nombre');
   var fin = function (msg) { informeEnCurso = false; informeAviso(msg, false); };

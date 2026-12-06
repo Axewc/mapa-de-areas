@@ -588,9 +588,9 @@
   cargarPdfmake.esperaMs = 60000;
 
   // ¿El rechazo sin atender viene de pdfmake? pdfmake 0.2 lanza cadenas ('File ... not found in virtual file system') o
-  // errores cuya pila pasa por pdfmake.min.js; los de otras partes de la página no cuentan.
+  // errores cuya pila pasa por pdfmake.min.js; los de otras partes de la página (otra cadena, otro error) no cuentan.
   function dePdfmake(r) {
-    if (typeof r === 'string') return true;
+    if (typeof r === 'string') return /virtual file system|pdfmake/i.test(r);
     return !!(r && typeof r.stack === 'string' && r.stack.indexOf('pdfmake') !== -1);
   }
 
