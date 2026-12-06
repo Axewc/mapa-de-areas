@@ -2639,6 +2639,15 @@ function informeEsperado(keys) {
   const ranked = scoreAnswers(ans, 3), mine = traitScores(ans, 3), prof = areaTraitProfile(ranked[0].key, 3);
   return { lectura: informeReading(ranked, mine, prof, AREAS, RASGOS).join(' '), rasgos: mine.map((m) => RASGOS.find((r) => r.key === m.key).name + ': ' + m.pct + '%') };
 }
+// Contraste WCAG entre dos colores 'rgb(r, g, b)'.
+function contraste(a, b) {
+  const lum = (c) => {
+    const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((x) => { const n = Number(x) / 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
 const ESTADOS_INFORME = { prep: 'Preparando tu informe…', listo: 'Listo: revisa tus descargas', error: 'No se pudo preparar el informe. Revisa tu conexión e inténtalo otra vez' };
 // Anota cada texto de #informe-estado y si el botón estaba desactivado en ese momento.
 const vigilarEstado = (page) => page.evaluate(() => {
@@ -2658,12 +2667,18 @@ async function informeBloque(browser, url, setStep) {
   await answerQuiz(page, keys);
   await page.waitForSelector('#s-result #informe');
   assert.equal(await page.textContent('#informe #informe-h'), 'Tu informe');
-  const figs = await page.evaluate(() => Array.from(document.querySelectorAll('#informe .informe-figs svg'), (s) => {
+  assert.equal(await page.locator('#informe svg').count(), 0, 'las telarañas no van en el bloque');
+  const figs = await page.evaluate(() => Array.from(document.querySelectorAll('#s-result details.result-more #informe-telas svg'), (s) => {
     const doc = new DOMParser().parseFromString(s.outerHTML, 'image/svg+xml');
-    return { ok: doc.documentElement.nodeName === 'svg' && !doc.querySelector('parsererror'), role: s.getAttribute('role'), label: s.getAttribute('aria-label') || '' };
+    return { ok: doc.documentElement.nodeName === 'svg' && !doc.querySelector('parsererror'), role: s.getAttribute('role'), label: s.getAttribute('aria-label') || '',
+      ejes: Array.from(s.querySelectorAll('text'), (t) => t.textContent) };
   }));
-  assert.equal(figs.length, 2, 'dos telarañas');
+  assert.equal(figs.length, 2, 'dos telarañas en «Ver detalle»');
   figs.forEach((f) => { assert.ok(f.ok, 'SVG bien formado'); assert.equal(f.role, 'img'); assert.match(f.label, /%/, 'aria-label con cifras: ' + f.label); });
+  assert.deepEqual(figs[0].ejes.map((t) => t.replace(/\s+/g, '')), Object.keys(AREAS).map((k) => AREAS[k].name.replace(/\s+/g, '')), 'ejes con los nombres de las áreas');
+  assert.deepEqual(figs[1].ejes.map((t) => t.replace(/\s+/g, '')), RASGOS.map((r) => r.name.replace(/\s+/g, '')), 'ejes con los nombres de los rasgos');
+  assert.equal(await page.textContent('#more-figs-h'), 'Tus telarañas');
+  assert.ok(await page.evaluate(() => { const t = document.getElementById('informe-telas'); return !!(t.compareDocumentPosition(document.getElementById('more-bars-h')) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'las telarañas van antes de las barras');
   assert.equal(await page.textContent('#informe-lectura'), exp.lectura, 'la lectura es informeReading');
   assert.deepEqual(await textsOf(page, '#informe ul.sr-only#informe-rasgos li'), exp.rasgos, 'los seis rasgos con su porcentaje');
   const forma = await page.evaluate(() => {
@@ -2682,8 +2697,6 @@ async function informeBloque(browser, url, setStep) {
   assert.deepEqual(shape.small, []);
   assert.deepEqual(shape.jumps, []);
   console.log('  informe: resultado a 390 px = ' + shape.height + ' px');
-  const lado = await page.evaluate(() => Array.from(document.querySelectorAll('#informe .informe-figs svg'), (s) => s.getBoundingClientRect().top));
-  assert.equal(lado[0], lado[1], 'a 390 px las telarañas van lado a lado');
 
   setStep('informe: descargar desde el botón con nombre');
   await page.fill('#informe-nombre', '  Ana  ');
@@ -2740,16 +2753,47 @@ async function informeBloque(browser, url, setStep) {
     const v = await openHome(c, { url, quiz: quizFor(keys) });
     await v.page.waitForSelector('#s-result #informe');
     assert.ok(await v.page.evaluate(noHScroll), 'sin scroll horizontal a ' + width);
+    if (SHOTS) await v.page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, 'informe-' + width + '-' + cs + '.png'), animations: 'disabled' });
+    const borde = await v.page.evaluate(() => [getComputedStyle(document.getElementById('informe-nombre')).borderTopColor, getComputedStyle(document.body).backgroundColor]);
+    assert.ok(contraste(borde[0], borde[1]) >= 3, 'el borde del nombre contrasta ' + contraste(borde[0], borde[1]).toFixed(2) + ':1 (' + cs + ')');
+    await v.page.click('#s-result details.result-more > summary');
+    await v.page.waitForFunction(() => document.getElementById('informe-telas').getBoundingClientRect().height > 100);
+    assert.ok(await v.page.evaluate(noHScroll), 'sin scroll horizontal con el detalle abierto a ' + width);
     const m = await v.page.evaluate(() => {
-      const s = Array.from(document.querySelectorAll('#informe .informe-figs svg'), (x) => x.getBoundingClientRect());
-      const tu = document.querySelector('#informe .informe-figs svg:last-of-type polygon');
-      return { top2: s[1].top, bottom1: s[0].bottom, same: s[0].top === s[1].top, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
+      const svgs = Array.from(document.querySelectorAll('#informe-telas svg'));
+      const r = svgs.map((x) => x.getBoundingClientRect());
+      const textos = svgs.map((x, i) => {
+        const esc = r[i].width / x.viewBox.baseVal.width;
+        return Array.from(x.querySelectorAll('text'), (t) => {
+          const b = t.getBoundingClientRect();
+          return { t: t.textContent, px: Number(t.getAttribute('font-size')) * esc, dentro: b.left >= r[i].left - 0.5 && b.right <= r[i].right + 0.5 && b.top >= r[i].top - 0.5 && b.bottom <= r[i].bottom + 0.5 };
+        });
+      });
+      const tu = svgs[1].querySelector('polygon');
+      const solapes = [];
+      svgs.forEach((x) => {
+        const bs = Array.from(x.querySelectorAll('text'), (t) => ({ t: t.textContent, b: t.getBoundingClientRect() }));
+        for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+          const a = bs[i].b, c = bs[j].b;
+          if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) solapes.push(bs[i].t + ' / ' + bs[j].t);
+        }
+      });
+      return { top2: r[1].top, bottom1: r[0].bottom, textos, solapes, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
     });
-    if (width === 320) assert.ok(m.top2 > m.bottom1, 'a 320 px las telarañas se apilan');
-    else assert.ok(m.same, 'a ' + width + ' px van lado a lado');
+    assert.ok(m.top2 > m.bottom1, 'a ' + width + ' px las telarañas se apilan');
+    assert.deepEqual(m.solapes, [], 'etiquetas encimadas a ' + width);
+    m.textos.flat().forEach((t) => {
+      assert.ok(t.px >= 11.95, '«' + t.t + '» mide ' + t.px.toFixed(1) + ' px a ' + width);
+      assert.ok(t.dentro, '«' + t.t + '» se sale del lienzo a ' + width);
+    });
     assert.notEqual(m.stroke, m.bg, 'el trazo de «tú» se distingue del fondo (' + cs + ')');
     assert.notEqual(m.stroke, 'none');
-    if (SHOTS) await v.page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, 'informe-' + width + '-' + cs + '.png'), animations: 'disabled' });
+    if (SHOTS) { // el lienzo sale un poco del relleno de .more-body: se captura todo el ancho, sin la barra inferior
+      await v.page.addStyleTag({ content: '#tabbar { visibility: hidden; }' });
+      const bb = await v.page.evaluate(() => { const r = document.getElementById('informe-telas').getBoundingClientRect(); return { y: r.top + scrollY, h: r.height }; });
+      await v.page.screenshot({ path: path.join(SHOTS, 'telas-' + width + '-' + cs + '.png'), fullPage: true, clip: { x: 0, y: bb.y - 8, width, height: bb.h + 16 }, animations: 'disabled' });
+    }
+    console.log('  telarañas a ' + width + ' px: etiquetas de ' + Math.min(...m.textos.flat().map((t) => t.px)).toFixed(1) + ' px o más');
     assert.deepEqual(v.errors, []);
     await c.close();
   }

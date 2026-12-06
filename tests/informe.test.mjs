@@ -153,6 +153,21 @@ test('radarSvg: 9 ejes y 1 serie', () => {
   assert.ok(!s.includes('stroke-dasharray'));
 });
 
+test('radarSvg ajustado (pantalla): renglones de linea caracteres, lienzo ceñido y etiquetas sin encimarse', () => {
+  const ejes = Object.keys(AREAS).map((k) => AREAS[k].name);
+  const o = { ejes, series: [{ valores: [10, 20, 30, 40, 50, 60, 70, 80, 90], trazo: 'solido', color: '#000' }], tam: 88, fuente: 12, etiqueta: 'x' };
+  const normal = radarSvg(o), aj = radarSvg(Object.assign({}, o, { linea: 11, ajustado: true }));
+  const ancho = (s) => Number(/viewBox="0 0 ([\d.]+) /.exec(s)[1]);
+  assert.ok(ancho(aj) < ancho(normal), ancho(aj) + ' < ' + ancho(normal));
+  assert.ok(ancho(aj) <= 282, 'cabe a 320 px con etiquetas de 12: ' + ancho(aj));
+  // Renglones: hasta 11 caracteres, salvo una palabra sola más larga; ningún texto se pierde.
+  const textos = [...aj.matchAll(/<text [^>]*>(.*?)<\/text>/g)].map((m) => [...m[1].matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((t) => t[1]));
+  textos.forEach((ls, i) => {
+    assert.equal(ls.join(' '), ejes[i]);
+    ls.forEach((l) => assert.ok(l.length <= 11 || !l.includes(' '), l));
+  });
+});
+
 test('radarSvg: 6 ejes y 2 series, la segunda discontinua', () => {
   const s = radarSvg({ ejes: SEIS, series: [
     { valores: [1, 2, 3, 4, 5, 6], trazo: 'solido', color: '#000' },
@@ -405,6 +420,36 @@ test('traitHighlights: dos más altos con empate por orden y brecha', () => {
   assert.deepEqual(h.gap, { key: 'ia', diff: 80 });
   assert.equal(core.traitHighlights(mk([10, 20, 30, 40, 50, 60]), mk([10, 20, 30, 40, 50, 60])).gap, null);
   assert.deepEqual(core.traitHighlights(mk([10, 20, 30, 40, 50, 60]), mk([0, 0, 0, 0, 0, 0])).top, ['ia', 'inc']);
+});
+
+test('traitHighlights: la brecha nunca es uno de los dos rasgos en los que destacas', () => {
+  // Investigación con 14441211: tú [25,17,46,37,37,44], el área [19,25,92,47,42,44]. Antes salía
+  // «destacas en exploración y criterio frente a la IA. El área suele usar más exploración.»
+  const da = require('../js/data-areas.js');
+  const ans = [0, 3, 3, 3, 0, 1, 0, 0];
+  const r = da.scoreAnswers(ans, 3);
+  assert.equal(r[0].key, 'inv');
+  const mine = da.traitScores(ans, 3), prof = da.areaTraitProfile('inv', 3);
+  assert.deepEqual(mine.map(m => m.pct), [25, 17, 46, 37, 37, 44]);
+  assert.deepEqual(prof.map(m => m.pct), [19, 25, 92, 47, 42, 44]);
+  const h = core.traitHighlights(mine, prof);
+  assert.deepEqual(h.top, ['exp', 'ia']);
+  assert.equal(h.gap, null, 'exploración destaca: no puede ser la brecha, y ningún otro rasgo supera 25');
+  assert.deepEqual(informeReading(r, mine, prof, AREAS, RASGOS).slice(1),
+    ['En rasgos, destacas en exploración y criterio frente a la IA.', 'Tu perfil de rasgos se parece al del área.']);
+  // Con otra brecha posible, se elige entre los cuatro restantes.
+  assert.deepEqual(core.traitHighlights(mk([90, 80, 10, 10, 10, 10]), mk([100, 100, 50, 10, 10, 10])).gap, { key: 'exp', diff: 40 });
+  // Sweep: ninguna trayectoria completa repite el rasgo.
+  const qs = da.SETS[3].qs;
+  const rec = (i, a) => {
+    if (i === qs.length) {
+      const rk = da.scoreAnswers(a, 3), m = da.traitScores(a, 3), hh = core.traitHighlights(m, da.areaTraitProfile(rk[0].key, 3));
+      if (hh.gap) assert.ok(!hh.top.includes(hh.gap.key), a.join(''));
+      return;
+    }
+    for (let o = 0; o < qs[i].opts.length; o++) rec(i + 1, a.concat(o));
+  };
+  rec(0, []);
 });
 
 test('informeDoc: resumen y pie de la figura 1', () => {

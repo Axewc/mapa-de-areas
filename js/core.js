@@ -768,21 +768,25 @@ function traitPct(list, key) {
 }
 
 // Mayor diferencia área − estudiante, solo si pasa de 25; a igualdad, el primero de `mine` (orden de RASGOS).
-function traitGap(mine, area) {
+// skip: claves que no cuentan (traitHighlights deja fuera los dos rasgos en los que destacas).
+function traitGap(mine, area, skip) {
   var best = null;
   for (var i = 0; i < mine.length; i++) {
+    if (skip && skip.indexOf(mine[i].key) !== -1) continue;
     var d = traitPct(area, mine[i].key) - mine[i].pct;
     if (d > 25 && (best === null || d > best.diff)) best = { key: mine[i].key, diff: d };
   }
   return best;
 }
 
-// Los dos rasgos más altos del estudiante (a igualdad, el orden de RASGOS) y la brecha con el área.
+// Los dos rasgos más altos del estudiante (a igualdad, el orden de RASGOS) y la brecha con el área, elegida entre los
+// otros cuatro: así «destacas en X» y «el área suele usar más X» nunca nombran el mismo rasgo.
 function traitHighlights(mine, areaProf) {
   var idx = [];
   for (var i = 0; i < mine.length; i++) idx.push(i);
   idx.sort(function (a, b) { return mine[b].pct - mine[a].pct || a - b; });
-  return { top: [mine[idx[0]].key, mine[idx[1]].key], gap: traitGap(mine, areaProf) };
+  var top = [mine[idx[0]].key, mine[idx[1]].key];
+  return { top: top, gap: traitGap(mine, areaProf, top) };
 }
 
 function informeReading(ranked, mine, areaProf, areas, rasgos) {

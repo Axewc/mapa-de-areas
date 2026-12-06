@@ -43,10 +43,22 @@
     return out;
   }
 
+  // Reparte las palabras en renglones de hasta n caracteres (una palabra más larga va sola en su renglón).
+  function envolver(txt, n) {
+    var out = [], cur = '';
+    String(txt).split(' ').forEach(function (w) {
+      if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
+    });
+    out.push(cur);
+    return out;
+  }
+
+  // Opciones solo para la pantalla: o.linea (caracteres por renglón de las etiquetas, con envolver) y o.ajustado
+  // (el lienzo se ciñe a lo que ocupa cada etiqueta, en vez de dejar el margen de la más larga en los cuatro lados).
   function radarSvg(o) {
     var ejes = o.ejes, n = ejes.length, series = o.series || [];
     var R = o.tam / 2, f = o.fuente || 11, ct = o.texto || 'currentColor', cg = o.rejilla || '#999999', lh = f * 1.2, gap = 6;
-    var lineas = ejes.map(partir);
+    var lineas = ejes.map(function (t) { return o.linea ? envolver(t, o.linea) : partir(t); });
     var maxLen = 0;
     lineas.forEach(function (ls) { ls.forEach(function (l) { if (l.length > maxLen) maxLen = l.length; }); });
     var mx = maxLen * 0.55 * f + gap + 4;
@@ -56,6 +68,45 @@
     var W = num(o.tam + 2 * mx), H = num(o.tam + 2 * my);
     var cx = W / 2, cy = H / 2;
     var ang = function (i) { return -Math.PI / 2 + 2 * Math.PI * i / n; };
+    // Hasta qué seno la etiqueta se centra en vertical junto a su eje (más allá va arriba o abajo). Ajustado: 0.6, para
+    // que las etiquetas de varios renglones de los ejes laterales no bajen sobre las de abajo.
+    var tv = o.ajustado ? 0.6 : 0.3;
+    // Línea base del primer renglón de una etiqueta de nl renglones, con ly = posición del eje (relativa o absoluta).
+    var base = function (sn, ly, nl) {
+      if (sn < -tv) return ly - (nl - 1) * lh;
+      if (sn > tv) return ly + f;
+      return ly - (nl - 1) * lh / 2 + f * 0.35;
+    };
+    var dys = ejes.map(function () { return 0; }); // corrimiento vertical de cada etiqueta (solo ajustado)
+    if (o.ajustado) {
+      // Caja de cada etiqueta respecto al centro (misma colocación que abajo; ancho estimado con 0.55 por carácter).
+      var caja = function (e) {
+        var ce = Math.cos(ang(e)), se = Math.sin(ang(e)), le = lineas[e], w = 0;
+        le.forEach(function (l) { w = Math.max(w, l.length * 0.55 * f); });
+        var lx = (R + gap) * ce, ty = base(se, (R + gap) * se, le.length) + dys[e];
+        var ax = ce > 0.3 ? lx : (ce < -0.3 ? lx - w : lx - w / 2);
+        return { x0: ax, x1: ax + w, y0: ty - f, y1: ty + (le.length - 1) * lh + f * 0.3, sn: se };
+      };
+      // Si dos etiquetas vecinas se tocan, la que está más arriba o más abajo se aleja en su dirección.
+      for (var pasada = 0; pasada < 20; pasada++) {
+        var movio = false;
+        for (var e = 0; e < n; e++) {
+          var a = caja(e), en = (e + 1) % n, b = caja(en);
+          if (!(a.x0 < b.x1 + 2 && b.x0 < a.x1 + 2 && a.y0 < b.y1 + 2 && b.y0 < a.y1 + 2)) continue;
+          var mueve = Math.abs(a.sn) >= Math.abs(b.sn) ? e : en, m = mueve === e ? a : b, otra = mueve === e ? b : a;
+          dys[mueve] += m.sn >= 0 ? otra.y1 + 2 - m.y0 : -(m.y1 + 2 - otra.y0);
+          movio = true;
+        }
+        if (!movio) break;
+      }
+      var x0 = -R, x1 = R, y0 = -R, y1 = R;
+      for (e = 0; e < n; e++) {
+        var cj = caja(e);
+        x0 = Math.min(x0, cj.x0); x1 = Math.max(x1, cj.x1); y0 = Math.min(y0, cj.y0); y1 = Math.max(y1, cj.y1);
+      }
+      W = num(x1 - x0 + 8); H = num(y1 - y0 + 8);
+      cx = num(4 - x0); cy = num(4 - y0);
+    }
     var out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.etiqueta) + '">'];
     var i, k;
 
@@ -82,10 +133,7 @@
       var c = Math.cos(ang(i)), sn = Math.sin(ang(i)), ls = lineas[i];
       var x = num(cx + (R + gap) * c), y0 = cy + (R + gap) * sn;
       var anchor = c > 0.3 ? 'start' : (c < -0.3 ? 'end' : 'middle');
-      var y;
-      if (sn < -0.3) y = y0 - (ls.length - 1) * lh;
-      else if (sn > 0.3) y = y0 + f;
-      else y = y0 - (ls.length - 1) * lh / 2 + f * 0.35;
+      var y = base(sn, y0, ls.length) + dys[i];
       var t = '<text x="' + x + '" y="' + num(y) + '" font-size="' + f + '" text-anchor="' + anchor + '" fill="' + ct + '">';
       ls.forEach(function (l, j) {
         t += '<tspan x="' + x + '" dy="' + (j === 0 ? 0 : num(lh)) + '">' + esc(l) + '</tspan>';

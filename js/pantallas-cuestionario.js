@@ -178,7 +178,7 @@ function resultSummary(ranked, line) {
 }
 
 // Detalle plegado: afinidad de las 9 áreas, las tres primeras a fondo, las otras seis y los pasos.
-function resultMore(ranked, open) {
+function resultMore(ranked, open, ans) {
   var bars = el('div', { class: 'bars' });
   ranked.forEach(function (r, i) {
     var fill = el('div', { class: 'bar-fill' });
@@ -212,6 +212,7 @@ function resultMore(ranked, open) {
     el('li', { text: 'Habla con una persona que trabaje en cada área y hazle la pregunta que te dejamos.' }));
   var d = el('details', { class: 'result-more' }, el('summary', { id: 'result-more-sum', text: 'Ver detalle' }),
     el('div', { class: 'more-body' },
+      el('section', { class: 'stack', id: 'informe-telas', 'aria-labelledby': 'more-figs-h' }, el('h2', { id: 'more-figs-h', text: 'Tus telarañas' }), informeFigs(ans, ranked)),
       el('section', { class: 'stack', 'aria-labelledby': 'more-bars-h' }, el('h2', { id: 'more-bars-h', text: 'Afinidad por área' }), bars,
         el('p', { class: 'fine', text: '100% significaría que en cada pregunta elegiste la respuesta que más se parece a esa área.' })),
       el('section', { class: 'stack', 'aria-labelledby': 'more-deep-h' }, el('h2', { id: 'more-deep-h', text: 'Tus tres áreas, a fondo' }), deep),
@@ -379,29 +380,37 @@ function rasgoNombre(key) {
   return key;
 }
 
-// Telarañas pequeñas: sin etiquetas en los ejes (a 160 px no se leerían); las cifras van en el aria-label, en la lista
-// oculta y, para las áreas, en las barras de «Ver detalle». Los colores los pone el CSS (.informe-fig), según el tema.
+// Una telaraña con su pie. svg: cadena de radarSvg (solo números y nombres escapados, nunca el nombre del estudiante).
 function informeFig(svg, caption) {
   var f = el('figure', { class: 'informe-fig' });
-  f.innerHTML = svg; // cadena de radarSvg: solo números y nombres escapados, nunca el nombre del estudiante
-  f.append(el('figcaption', { 'aria-hidden': 'true', text: caption }));
+  f.innerHTML = svg;
+  f.append(el('figcaption', { text: caption }));
   return f;
 }
 
-// nombre: lo que ya estaba escrito (al redibujar la misma pantalla); vive solo en el campo, nunca se guarda.
-function informeBlock(ans, ranked, nombre) {
+// Las dos telarañas de «Ver detalle», a todo lo ancho y con etiquetas en los ejes. Los colores los pone el CSS
+// (.informe-fig), según el tema. fuente 12 con tam 88/110 y renglones de 11 caracteres: a 320 px el lienzo cabe sin
+// reducirse (etiquetas de 12 px o más); en pantallas más anchas crece.
+function informeFigs(ans, ranked) {
   var k1 = ranked[0].key, keys = Object.keys(AREAS), pct = {};
   ranked.forEach(function (r) { pct[r.key] = r.pct; });
   var mine = traitScores(ans, 3), prof = areaTraitProfile(k1, 3);
   var lista = function (xs) { return xs.map(function (m) { return rasgoNombre(m.key) + ' ' + m.pct + '%'; }).join(', '); };
-  var vacio = function () { return ''; };
-  var fig1 = radarSvg({ ejes: keys.map(vacio), tam: 140, fuente: 1, // sin etiquetas: fuente 1 deja el margen mínimo
+  var fig1 = radarSvg({ ejes: keys.map(function (k) { return AREAS[k].name; }), tam: 88, fuente: 12, linea: 11, ajustado: true,
     series: [{ valores: keys.map(function (k) { return pct[k]; }), trazo: 'solido', color: 'currentColor', relleno: 'currentColor' }],
     etiqueta: 'Tu afinidad con las nueve áreas: ' + ranked.map(function (r) { return AREAS[r.key].name + ' ' + r.pct + '%'; }).join(', ') });
-  var fig2 = radarSvg({ ejes: RASGOS.map(vacio), tam: 140, fuente: 1,
+  var fig2 = radarSvg({ ejes: RASGOS.map(function (r) { return r.name; }), tam: 110, fuente: 12, linea: 11, ajustado: true,
     series: [{ valores: mine.map(function (m) { return m.pct; }), trazo: 'solido', color: 'currentColor', relleno: 'currentColor' },
       { valores: prof.map(function (m) { return m.pct; }), trazo: 'discontinuo', color: 'currentColor' }],
     etiqueta: 'Tus rasgos: ' + lista(mine) + '. Perfil típico de ' + AREAS[k1].name + ': ' + lista(prof) + '.' });
+  return el('div', { class: 'informe-figs' },
+    informeFig(fig1, 'Tu afinidad con cada área: cuanto más lejos del centro, más se parecen tus respuestas a esa área.'),
+    informeFig(fig2, 'Tus rasgos (línea continua) y el perfil típico de ' + AREAS[k1].name + ' (línea punteada).'));
+}
+
+// nombre: lo que ya estaba escrito (al redibujar la misma pantalla); vive solo en el campo, nunca se guarda.
+function informeBlock(ans, ranked, nombre) {
+  var mine = traitScores(ans, 3), prof = areaTraitProfile(ranked[0].key, 3);
   var rasgos = el('ul', { class: 'sr-only', id: 'informe-rasgos' });
   mine.forEach(function (m) { rasgos.append(el('li', { text: rasgoNombre(m.key) + ': ' + m.pct + '%' })); });
 
@@ -414,7 +423,6 @@ function informeBlock(ans, ranked, nombre) {
 
   return el('section', { class: 'stack tight informe', id: 'informe', 'aria-labelledby': 'informe-h' },
     el('h2', { id: 'informe-h', text: 'Tu informe' }),
-    el('div', { class: 'informe-figs' }, informeFig(fig1, 'Tus nueve áreas'), informeFig(fig2, 'Tus rasgos; punteado, el área')),
     rasgos,
     el('p', { id: 'informe-lectura', text: informeReading(ranked, mine, prof, AREAS, RASGOS).join(' ') }),
     el('div', { class: 'informe-nombre' }, el('label', { for: 'informe-nombre', text: 'Tu nombre (opcional)' }), input),
@@ -506,7 +514,7 @@ function renderResult(ans, opts) {
 
   root.append(el('p', { class: 'fine', text: 'Es una afinidad para empezar a explorar, no un veredicto.' }));
   root.append(informeBlock(ans, ranked, nombre));
-  root.append(resultMore(ranked, wasOpen));
+  root.append(resultMore(ranked, wasOpen, ans));
   root.append(resultFooter(resultSummary(ranked, line)));
   show('result', !!o.keep);
 }
