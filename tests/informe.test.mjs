@@ -220,3 +220,176 @@ test('radarSvg: etiquetas bien formadas', () => {
   (s.match(/<[a-z]+[^>]*\/>/g) || []).forEach(t => { const n = t.match(/<([a-z]+)/)[1]; cierra[n] = (cierra[n] || 0) + 1; });
   Object.keys(abre).forEach(n => assert.equal(abre[n], cierra[n] || 0, n));
 });
+
+// ---- informeDoc ----
+const { informeDoc, nombreLimpio, nombreArchivo } = require('../js/informe.js');
+const { SETS, scoreAnswers } = require('../js/data-areas.js');
+const perf = require('../js/data-perfiles.js');
+
+const FUENTES = { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES: perf.PERFILES, REFS: perf.REFS, REFS_GENERALES: perf.REFS_GENERALES, REFS_PENDIENTES: perf.REFS_PENDIENTES };
+// En cada pregunta, la opción con más puntos para el área; a igualdad, la primera.
+const keysFor = (area) => SETS[3].qs.map(q => {
+  let best = 0;
+  q.opts.forEach((o, i) => { if ((o.p[area] || 0) > (q.opts[best].p[area] || 0)) best = i; });
+  return best;
+});
+const docDe = (o = {}) => informeDoc({ answers: keysFor('bak'), state: emptyState(), nombre: '', hoy: '2026-12-05', fuentes: FUENTES, ...o });
+// Todo el texto de un nodo de pdfmake, en orden.
+function textoDe(n) {
+  if (n === null || n === undefined) return '';
+  if (typeof n === 'string' || typeof n === 'number') return String(n);
+  if (Array.isArray(n)) return n.map(textoDe).join(' ');
+  if (typeof n !== 'object') return '';
+  const partes = [];
+  ['text', 'stack', 'ul', 'ol', 'columns'].forEach(k => { if (n[k] !== undefined) partes.push(textoDe(n[k])); });
+  if (n.table) partes.push(textoDe(n.table.body));
+  return partes.join(' ');
+}
+const nodo = (doc, id) => doc.content.find(n => n.id === id);
+const txt = (doc, id) => textoDe(nodo(doc, id));
+const IDS = ['portada', 'resumen', 's1', 's2', 's3', 's4', 's5', 's6', 's7'];
+
+test('informeDoc: estructura, ids en orden y sin referencias si no hay', () => {
+  const d = docDe();
+  assert.equal(d.pageSize, 'LETTER');
+  assert.equal(d.pageMargins, 71);
+  assert.deepEqual(d.defaultStyle, { font: 'SourceSerif', fontSize: 10.5, lineHeight: 1.35 });
+  assert.equal(d.info.title, 'Informe de orientación vocacional en computación');
+  assert.equal(textoDe(d.footer(2, 5)), 'Mapa de áreas · Informe de orientación · página 2 de 5');
+  assert.deepEqual(d.content.map(n => n.id), IDS);
+  assert.ok(txt(d, 's7').includes('Las referencias bibliográficas de este informe están en revisión y se añadirán en una versión posterior.'));
+  assert.ok(txt(d, 's1').startsWith('1. Resultados'));
+  assert.ok(txt(d, 's2').startsWith('2. Perfil de la posición: ' + AREAS[scoreAnswers(keysFor('bak'), 3)[0].key].name));
+  assert.ok(txt(d, 's7').startsWith('7. Método y límites'));
+});
+
+test('informeDoc: figuras en SVG con colores hex, pies y leyenda', () => {
+  const d = docDe();
+  const svgs = [];
+  (function walk(n) { if (n && typeof n === 'object') { if (typeof n.svg === 'string') svgs.push(n.svg); Object.values(n).forEach(walk); } })(nodo(d, 's1'));
+  assert.equal(svgs.length, 2);
+  svgs.forEach(s => { assert.ok(!s.includes('currentColor') && !s.includes('var(')); assert.ok(s.includes('#B3261E')); });
+  assert.ok(svgs[1].includes('#222222') && svgs[1].includes('stroke-dasharray'));
+  const s1 = txt(d, 's1');
+  assert.ok(s1.includes('Figura 1.') && s1.includes('Figura 2.'));
+  const top = AREAS[scoreAnswers(keysFor('bak'), 3)[0].key].name;
+  assert.ok(s1.includes('Línea continua: tus respuestas. Línea discontinua: perfil típico de ' + top + '.'));
+});
+
+test('informeDoc: sin nombre no hay «Preparado para»', () => {
+  ['', '   '].forEach(nombre => assert.ok(!txt(docDe({ nombre }), 'portada').includes('Preparado para')));
+});
+
+test('informeDoc: el nombre va tal cual, recortado a 60', () => {
+  const crudo = 'Ana <b>&</b> 😀' + 'x'.repeat(200);
+  const limpio = nombreLimpio(crudo);
+  assert.ok(limpio.length <= 60);
+  assert.ok(limpio.startsWith('Ana <b>&</b> 😀'));
+  assert.ok(txt(docDe({ nombre: crudo }), 'portada').includes('Preparado para ' + limpio));
+});
+
+test('nombreLimpio y nombreArchivo', () => {
+  assert.equal(nombreLimpio('  Ana  '), 'Ana');
+  assert.equal(nombreLimpio('   '), '');
+  assert.equal(nombreLimpio(undefined), '');
+  const s = nombreLimpio('x'.repeat(59) + '😀');
+  assert.equal(s, 'x'.repeat(59));
+  assert.equal(nombreLimpio('x'.repeat(58) + '😀'), 'x'.repeat(58) + '😀');
+  assert.equal(nombreArchivo('2026-12-05'), 'informe-mapa-de-areas-2026-12-05.pdf');
+});
+
+test('informeDoc: Investigación como área #1', () => {
+  const ans = keysFor('inv');
+  assert.equal(scoreAnswers(ans, 3)[0].key, 'inv');
+  const d = docDe({ answers: ans });
+  assert.ok(txt(d, 's5').includes('Aún no tenemos una vacante de investigación'));
+  assert.ok(txt(d, 's2').includes(AREAS.inv.name));
+});
+
+test('informeDoc: meta distinta de la sugerida', () => {
+  const ranked = scoreAnswers(keysFor('bak'), 3);
+  const sug = core.suggestLine(ranked, LINEAS).line;
+  const meta = LINEAS.find(l => l.id !== sug);
+  const d = docDe({ state: { ...emptyState(), goal: meta.id } });
+  const s5 = txt(d, 's5');
+  assert.ok(s5.includes(meta.title));
+  assert.ok(s5.includes('El cuestionario sugiere también L'));
+  const sl = LINEAS.find(l => l.id === sug);
+  assert.ok(s5.includes('El cuestionario sugiere también L' + sl.n + ' ' + sl.title + ', ' + sl.company));
+  meta.stations.forEach(id => assert.ok(s5.includes(ESTACIONES[id].name)));
+});
+
+test('informeDoc: sin meta usa la sugerida; estado vacío o nulo no falla', () => {
+  const ranked = scoreAnswers(keysFor('bak'), 3);
+  const sl = LINEAS.find(l => l.id === core.suggestLine(ranked, LINEAS).line);
+  [emptyState(), null, undefined].forEach(state => {
+    const d = docDe({ state });
+    const s5 = txt(d, 's5');
+    assert.ok(s5.includes('aún no empiezas esta línea'));
+    assert.ok(s5.includes(sl.title));
+    assert.ok(!s5.includes('El cuestionario sugiere también'));
+  });
+  const s = emptyState();
+  itemIds(ESTACIONES[sl.stations[0]]).forEach(i => { s.items[i] = { b: 1 }; });
+  const s5 = txt(docDe({ state: s }), 's5');
+  assert.ok(!s5.includes('aún no empiezas esta línea') && s5.includes('Vista'));
+});
+
+test('informeDoc: s3 tiene 8 respuestas y marca las de «por qué te salió»', () => {
+  const ans = keysFor('sec');
+  const d = docDe({ answers: ans });
+  const entradas = nodo(d, 's3').stack.filter(n => /^r\d$/.test(n.id || ''));
+  assert.equal(entradas.length, 8);
+  const why = core.whyAnswers(SETS[3], ans, scoreAnswers(ans, 3)[0].key);
+  assert.equal(why.length, 2);
+  entradas.forEach((e, i) => {
+    const t = textoDe(e);
+    assert.ok(t.includes(SETS[3].qs[i].q) && t.includes(SETS[3].qs[i].opts[ans[i]].c));
+    assert.equal(t.includes('(por qué te salió)'), why.includes(i), 'pregunta ' + i);
+  });
+});
+
+test('informeDoc: tabla de tres áreas, plan y preguntas', () => {
+  const d = docDe();
+  const ranked = scoreAnswers(keysFor('bak'), 3);
+  const tabla = (function find(n) { if (!n || typeof n !== 'object') return null; if (n.table) return n; for (const v of Object.values(n)) { const r = find(v); if (r) return r; } return null; })(nodo(d, 's4'));
+  assert.equal(tabla.table.body.length, 4);
+  ranked.slice(0, 3).forEach((r, i) => assert.ok(textoDe(tabla.table.body[i + 1]).includes(AREAS[r.key].name)));
+  const s5 = txt(d, 's5');
+  ['A 30 días', 'A 60 días', 'A 90 días', AREAS[ranked[0].key].ask].forEach(x => assert.ok(s5.includes(x), x));
+  assert.ok(txt(d, 's6').includes('¿Qué materias o proyectos de la carrera me acercan a ' + AREAS[ranked[0].key].name + '?'));
+});
+
+test('informeDoc: solo cita referencias de las áreas #1–#3 y generales, sin repetir, en APA', () => {
+  const ans = keysFor('bak');
+  const ranked = scoreAnswers(ans, 3).map(r => r.key);
+  const REFS = {};
+  const mkRef = (k, extra = {}) => { REFS[k] = { autor: 'Autor ' + k, anio: 2024, titulo: 'Título ' + k, editorial: 'Editorial ' + k, url: 'https://ejemplo.org/' + k, consultado: '2026-11-20', ...extra }; };
+  ['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'z1', 'g1', 'g2'].forEach(k => mkRef(k));
+  mkRef('g3', { editorial: undefined, autor: 'Organización G.' });
+  const PERFILES = {};
+  Object.keys(perf.PERFILES).forEach(k => { PERFILES[k] = { ...perf.PERFILES[k], refs: ['z1'] }; });
+  PERFILES[ranked[0]].refs = ['a1', 'a2', 'g1'];
+  PERFILES[ranked[1]].refs = ['b1', 'b2'];
+  PERFILES[ranked[2]].refs = ['c1', 'c2'];
+  const fuentes = { ...FUENTES, PERFILES, REFS, REFS_GENERALES: ['g1', 'g2', 'g3'], REFS_PENDIENTES: false };
+  const d = informeDoc({ answers: ans, state: emptyState(), nombre: '', hoy: '2026-12-05', fuentes });
+  assert.deepEqual(d.content.map(n => n.id), [...IDS, 'refs']);
+  const refs = txt(d, 'refs');
+  assert.ok(refs.startsWith('Referencias'));
+  const veces = (k) => refs.split('Título ' + k + '').length - 1;
+  ['a1', 'a2', 'b1', 'c1', 'g1', 'g2', 'g3'].forEach(k => assert.equal(veces(k), 1, k));
+  ['b2', 'c2', 'z1'].forEach(k => assert.equal(veces(k), 0, k));
+  assert.ok(!txt(d, 's7').includes('en revisión'));
+  // APA: Autor. (Año). *Título*. Editorial. Consultado el …, de URL
+  const entrada = nodo(d, 'refs').stack.find(n => textoDe(n).includes('Título a1'));
+  assert.ok(Array.isArray(entrada.text));
+  assert.ok(entrada.text.some(p => p.text === 'Título a1' && p.italics === true));
+  assert.equal(textoDe(entrada).replace(/\s+/g, ' '), 'Autor a1. (2024). Título a1 . Editorial a1. Consultado el 20 de noviembre de 2026, de https://ejemplo.org/a1');
+  const g3 = textoDe(nodo(d, 'refs').stack.find(n => textoDe(n).includes('Título g3'))).replace(/\s+/g, ' ');
+  assert.ok(g3.startsWith('Organización G. (2024). Título g3 . Consultado el'), g3);
+  // citas en el texto: #1 en s2, #2 y #3 en la tabla, generales en s7
+  assert.ok(txt(d, 's2').includes('(Autor a1, 2024)'));
+  assert.ok(txt(d, 's4').includes('(Autor b1, 2024)') && txt(d, 's4').includes('(Autor c1, 2024)'));
+  assert.ok(txt(d, 's7').includes('(Autor g2, 2024)'));
+});
