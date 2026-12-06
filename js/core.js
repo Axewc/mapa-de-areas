@@ -776,14 +776,19 @@ function traitGap(mine, area) {
   return best;
 }
 
-function informeReading(ranked, mine, areaProf, areas, rasgos) {
-  var out = ['Tus respuestas se parecen más a ' + areas[ranked[0].key].name + '.'];
+// Los dos rasgos más altos del estudiante (a igualdad, el orden de RASGOS) y la brecha con el área.
+function traitHighlights(mine, areaProf) {
   var idx = [];
   for (var i = 0; i < mine.length; i++) idx.push(i);
   idx.sort(function (a, b) { return mine[b].pct - mine[a].pct || a - b; });
-  out.push('En rasgos, destacas en ' + rasgoName(rasgos, mine[idx[0]].key) + ' y ' + rasgoName(rasgos, mine[idx[1]].key) + '.');
-  var gap = traitGap(mine, areaProf);
-  out.push(gap ? 'El área suele usar más ' + rasgoName(rasgos, gap.key) + '.' : 'Tu perfil de rasgos se parece al del área.');
+  return { top: [mine[idx[0]].key, mine[idx[1]].key], gap: traitGap(mine, areaProf) };
+}
+
+function informeReading(ranked, mine, areaProf, areas, rasgos) {
+  var out = ['Tus respuestas se parecen más a ' + areas[ranked[0].key].name + '.'];
+  var h = traitHighlights(mine, areaProf);
+  out.push('En rasgos, destacas en ' + rasgoName(rasgos, h.top[0]) + ' y ' + rasgoName(rasgos, h.top[1]) + '.');
+  out.push(h.gap ? 'El área suele usar más ' + rasgoName(rasgos, h.gap.key) + '.' : 'Tu perfil de rasgos se parece al del área.');
   return out;
 }
 
@@ -836,7 +841,7 @@ function tutorQuestions(ranked, gap, refLine, areas, rasgos) {
   var n1 = areas[ranked[0].key].name, n2 = areas[ranked[1].key].name;
   var q = ['¿Qué materias o proyectos de la carrera me acercan a ' + n1 + '?',
     '¿Conoces a alguien en ' + n1 + ' o ' + n2 + ' con quien pueda platicar?'];
-  if (gap) q.push('Donde más me alejo del perfil del área es en ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad lo trabaja?');
+  if (gap) q.push('Donde más me alejo del perfil del área es en ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad me ayudaría con eso?');
   if (refLine) q.push('¿Qué opinas de ' + refLine.title + ' como meta para los próximos meses?');
   if (q.length < 3) q.push('¿Qué te llamó la atención de este informe?');
   return q.slice(0, 4);
@@ -946,6 +951,7 @@ function adminCompare(a, b) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
+  traitHighlights: traitHighlights,
   adminRow: adminRow, adminCompare: adminCompare,
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,

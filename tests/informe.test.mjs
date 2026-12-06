@@ -86,7 +86,7 @@ test('informeReading usa nom y respeta el orden de RASGOS en empates', () => {
 
 test('tutorQuestions: pregunta de brecha con nom', () => {
   const q = tutorQuestions(ranked('web', 'bak'), { key: 'exp', diff: 30 }, null, AREAS, RASGOS);
-  assert.equal(q[2], 'Donde más me alejo del perfil del área es en exploración: ¿qué actividad lo trabaja?');
+  assert.equal(q[2], 'Donde más me alejo del perfil del área es en exploración: ¿qué actividad me ayudaría con eso?');
 });
 
 test('referenceLine: meta igual a la sugerida', () => {
@@ -226,7 +226,7 @@ const { informeDoc, nombreLimpio, nombreArchivo } = require('../js/informe.js');
 const { SETS, scoreAnswers } = require('../js/data-areas.js');
 const perf = require('../js/data-perfiles.js');
 
-const FUENTES = { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES: perf.PERFILES, REFS: perf.REFS, REFS_GENERALES: perf.REFS_GENERALES, REFS_PENDIENTES: perf.REFS_PENDIENTES };
+const FUENTES = { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES: perf.PERFILES, REFS: perf.REFS, REFS_GENERALES: perf.REFS_GENERALES };
 // En cada pregunta, la opción con más puntos para el área; a igualdad, la primera.
 const keysFor = (area) => SETS[3].qs.map(q => {
   let best = 0;
@@ -372,7 +372,7 @@ test('informeDoc: solo cita referencias de las áreas #1–#3 y generales, sin r
   PERFILES[ranked[0]].refs = ['a1', 'a2', 'g1'];
   PERFILES[ranked[1]].refs = ['b1', 'b2'];
   PERFILES[ranked[2]].refs = ['c1', 'c2'];
-  const fuentes = { ...FUENTES, PERFILES, REFS, REFS_GENERALES: ['g1', 'g2', 'g3'], REFS_PENDIENTES: false };
+  const fuentes = { ...FUENTES, PERFILES, REFS, REFS_GENERALES: ['g1', 'g2', 'g3'] };
   const d = informeDoc({ answers: ans, state: emptyState(), nombre: '', hoy: '2026-12-05', fuentes });
   assert.deepEqual(d.content.map(n => n.id), [...IDS, 'refs']);
   const refs = txt(d, 'refs');
@@ -392,4 +392,47 @@ test('informeDoc: solo cita referencias de las áreas #1–#3 y generales, sin r
   assert.ok(txt(d, 's2').includes('(Autor a1, 2024)'));
   assert.ok(txt(d, 's4').includes('(Autor b1, 2024)') && txt(d, 's4').includes('(Autor c1, 2024)'));
   assert.ok(txt(d, 's7').includes('(Autor g2, 2024)'));
+});
+
+test('traitHighlights: dos más altos con empate por orden y brecha', () => {
+  const h = core.traitHighlights(mk([50, 50, 50, 10, 10, 10]), mk([50, 50, 50, 10, 10, 90]));
+  assert.deepEqual(h.top, ['per', 'cons']);
+  assert.deepEqual(h.gap, { key: 'ia', diff: 80 });
+  assert.equal(core.traitHighlights(mk([10, 20, 30, 40, 50, 60]), mk([10, 20, 30, 40, 50, 60])).gap, null);
+  assert.deepEqual(core.traitHighlights(mk([10, 20, 30, 40, 50, 60]), mk([0, 0, 0, 0, 0, 0])).top, ['ia', 'inc']);
+});
+
+test('informeDoc: resumen y pie de la figura 1', () => {
+  const ans = keysFor('bak');
+  const ranked = scoreAnswers(ans, 3);
+  const a1 = AREAS[ranked[0].key].name;
+  const da = require('../js/data-areas.js');
+  const mine = da.traitScores(ans, 3), prof = da.areaTraitProfile(ranked[0].key, 3);
+  const h = core.traitHighlights(mine, prof);
+  const r = txt(docDe(), 'resumen');
+  assert.ok(r.includes('de afinidad), seguido de ' + AREAS[ranked[1].key].name));
+  const nom = (k) => RASGOS.find(x => x.key === k).nom;
+  assert.ok(r.includes('destacas en ' + nom(h.top[0]) + ' y ' + nom(h.top[1])));
+  assert.ok(h.gap, 'la muestra backend tiene brecha');
+  assert.ok(r.includes(a1 + ' suele usar más ' + nom(h.gap.key) + '.'));
+  assert.ok(!r.includes('el área suele usar más'));
+  assert.ok(txt(docDe(), 's1').includes('Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.'));
+});
+
+test('informeDoc: referencia sin url ni consultado no imprime undefined', () => {
+  const ans = keysFor('bak');
+  const k1 = scoreAnswers(ans, 3)[0].key;
+  const REFS = {
+    s1: { autor: 'Sin URL', anio: 2023, titulo: 'Título s1', editorial: 'Ed', consultado: '2026-11-20' },
+    s2: { autor: 'Sin fecha', anio: 2022, titulo: 'Título s2', url: 'https://ejemplo.org/s2' },
+    s3: { autor: 'Nada', anio: 2021, titulo: 'Título s3' }
+  };
+  const PERFILES = { ...perf.PERFILES, [k1]: { ...perf.PERFILES[k1], refs: ['s1', 's2', 's3'] } };
+  const d = informeDoc({ answers: ans, state: emptyState(), nombre: '', hoy: '2026-12-05', fuentes: { ...FUENTES, PERFILES, REFS, REFS_GENERALES: [] } });
+  const refs = txt(d, 'refs');
+  assert.ok(!refs.includes('undefined'));
+  const e = (t) => textoDe(nodo(d, 'refs').stack.find(n => textoDe(n).includes(t))).replace(/\s+/g, ' ');
+  assert.equal(e('Título s1'), 'Sin URL. (2023). Título s1 . Ed. Consultado el 20 de noviembre de 2026.');
+  assert.equal(e('Título s2'), 'Sin fecha. (2022). Título s2 . https://ejemplo.org/s2');
+  assert.equal(e('Título s3'), 'Nada. (2021). Título s3 .');
 });

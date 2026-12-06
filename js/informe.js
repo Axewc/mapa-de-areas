@@ -108,8 +108,8 @@
       for (i = 0; i < src.length; i++) for (k in src[i]) d[k] = src[i][k];
     } else {
       /* global whyAnswers, suggestLine, lineForArea, traitGap, informeReading, stationStatus, referenceLine,
-         informePlan, tutorQuestions, emptyState, scoreAnswers, traitScores, areaTraitProfile */
-      d = { whyAnswers: whyAnswers, suggestLine: suggestLine, lineForArea: lineForArea, traitGap: traitGap,
+         informePlan, tutorQuestions, emptyState, traitHighlights, scoreAnswers, traitScores, areaTraitProfile */
+      d = { whyAnswers: whyAnswers, traitHighlights: traitHighlights, suggestLine: suggestLine, lineForArea: lineForArea, traitGap: traitGap,
         informeReading: informeReading, stationStatus: stationStatus, referenceLine: referenceLine,
         informePlan: informePlan, tutorQuestions: tutorQuestions, emptyState: emptyState,
         scoreAnswers: scoreAnswers, traitScores: traitScores, areaTraitProfile: areaTraitProfile };
@@ -185,8 +185,11 @@
   // APA 7: Autor. (Año). *Título*. Editorial. Consultado el D de mes de AAAA, de URL
   function refApa(r) {
     var tit = sinPunto(r.titulo);
-    var resto = '. ' + (r.editorial ? sinPunto(r.editorial) + '. ' : '') +
-      'Consultado el ' + fechaLarga(r.consultado) + ', de ' + r.url;
+    var resto = '. ' + (r.editorial ? sinPunto(r.editorial) + '. ' : '');
+    if (r.consultado && r.url) resto += 'Consultado el ' + fechaLarga(r.consultado) + ', de ' + r.url;
+    else if (r.url) resto += r.url;
+    else if (r.consultado) resto += 'Consultado el ' + fechaLarga(r.consultado) + '.';
+    resto = resto.replace(/\s+$/, '');
     return { text: [sinPunto(r.autor) + '. (' + r.anio + '). ', { text: tit, italics: true }, resto], style: 'ref' };
   }
 
@@ -203,10 +206,9 @@
     var k1 = ranked[0].key, a1 = AREAS[k1], a2 = AREAS[ranked[1].key], a3 = AREAS[ranked[2].key];
     var mine = D.traitScores(answers, 3);
     var prof1 = D.areaTraitProfile(k1, 3);
-    var gap = D.traitGap(mine, prof1);
+    var hl = D.traitHighlights(mine, prof1), gap = hl.gap;
     var lectura = D.informeReading(ranked, mine, prof1, AREAS, RASGOS);
-    var orden = mine.map(function (m, i) { return i; }).sort(function (x, y) { return mine[y].pct - mine[x].pct || x - y; });
-    var alto1 = listaRasgo(RASGOS, mine[orden[0]].key).nom, alto2 = listaRasgo(RASGOS, mine[orden[1]].key).nom;
+    var alto1 = listaRasgo(RASGOS, hl.top[0]).nom, alto2 = listaRasgo(RASGOS, hl.top[1]).nom;
     var sug = D.suggestLine(ranked, LINEAS);
     var ref = D.referenceLine(state, ranked, LINEAS);
     var refObj = ref.line ? lineaPorId(LINEAS, ref.line) : null;
@@ -224,10 +226,10 @@
 
     // ---- Resumen ----
     var pct = function (r) { return r.pct + '%'; };
-    var res = 'Tus respuestas se parecen más a ' + a1.name + ' (' + pct(ranked[0]) + ' de afinidad), seguida de ' +
+    var res = 'Tus respuestas se parecen más a ' + a1.name + ' (' + pct(ranked[0]) + ' de afinidad), seguido de ' +
       a2.name + ' (' + pct(ranked[1]) + ') y ' + a3.name + ' (' + pct(ranked[2]) + '). ' +
       'En los seis rasgos de estilo de trabajo destacas en ' + alto1 + ' y ' + alto2 +
-      (gap ? '; el área suele usar más ' + listaRasgo(RASGOS, gap.key).nom + '. ' : ', y tu perfil se parece al típico del área. ');
+      (gap ? '; ' + a1.name + ' suele usar más ' + listaRasgo(RASGOS, gap.key).nom + '. ' : ', y tu perfil se parece al típico del área. ');
     if (sugObj) {
       res += sug.exact ? 'Como vacante de referencia te sugerimos ' + nombreLinea(sugObj) + '. ' :
         'Como aún no tenemos una vacante de ' + (k1 === 'inv' ? 'investigación' : a1.name.toLowerCase()) +
@@ -259,7 +261,7 @@
     c.push({ id: 's1', pageBreak: 'before', stack: [
       h1('1. Resultados'),
       { svg: fig1, width: 290, alignment: 'center' },
-      { text: 'Figura 1. Afinidad con las nueve áreas: porcentaje de los puntos posibles para cada área que sumaron tus respuestas.', style: 'pie' },
+      { text: 'Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.', style: 'pie' },
       p('Cada eje es un área. Tus tres primeras son ' + a1.name + ' (' + pct(ranked[0]) + '), ' + a2.name + ' (' + pct(ranked[1]) + ') y ' +
         a3.name + ' (' + pct(ranked[2]) + '). Un valor alto no es una calificación: dice que elegiste opciones parecidas a lo que se hace en esa área.'),
       { svg: fig2, width: 260, alignment: 'center' },
