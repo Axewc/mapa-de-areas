@@ -23,7 +23,7 @@ test('el resultado enlaza con las líneas de sus tres áreas', () => {
   assert.deepEqual([...lineasFor(['inv'], LINEAS)], []);
 });
 test('data-areas.js solo exporta el cuestionario y el glosario', () => {
-  assert.deepEqual(Object.keys(dataAreas).sort(), ['AREAS', 'GLOSS', 'MAXP', 'SETS', 'scoreAnswers']);
+  assert.deepEqual(Object.keys(dataAreas).sort(), ['AREAS', 'GLOSS', 'MAXP', 'MAXR', 'RASGOS', 'SETS', 'areaTraitProfile', 'scoreAnswers', 'traitScores']);
 });
 
 // ---- Cuestionario v3 («Descubre») ----
@@ -206,4 +206,60 @@ test('v3: sin preguntas ni opciones repetidas; las preguntas terminan en «?»',
   assert.equal(new Set(qs).size, qs.length);
   assert.equal(new Set(ts).size, ts.length);
   for (const q of qs) assert.ok(q.endsWith('?'), q);
+});
+
+// ---- Rasgos del cuestionario v3 ----
+const { RASGOS, MAXR, traitScores, areaTraitProfile } = dataAreas;
+const RKEYS = RASGOS.map(r => r.key);
+
+test('RASGOS: seis ejes en orden', () => {
+  assert.deepEqual(RASGOS.map(r => r.key), ['per', 'cons', 'exp', 'rig', 'inc', 'ia']);
+  for (const r of RASGOS) assert.ok(r.name && r.short, r.key);
+});
+test('cada opción v3 tiene r válido', () => {
+  for (const q of SETS[3].qs) for (const o of q.opts) {
+    const ks = Object.keys(o.r || {});
+    assert.ok(ks.length >= 1, o.t);
+    for (const k of ks) {
+      assert.ok(RKEYS.includes(k), k);
+      assert.ok(Number.isInteger(o.r[k]) && o.r[k] >= 1 && o.r[k] <= 3, o.t + ' ' + k);
+    }
+  }
+});
+test('cada rasgo aparece en al menos 3 preguntas', () => {
+  for (const k of RKEYS) {
+    const n = SETS[3].qs.filter(q => q.opts.some(o => o.r[k])).length;
+    assert.ok(n >= 3, k + ' ' + n);
+  }
+});
+test('cada rasgo puede llegar a 100', () => {
+  for (const k of RKEYS) {
+    const ans = SETS[3].qs.map(q => {
+      let best = 0;
+      q.opts.forEach((o, i) => { if ((o.r[k] || 0) > (q.opts[best].r[k] || 0)) best = i; });
+      return best;
+    });
+    assert.equal(traitScores(ans, 3).find(x => x.key === k).pct, 100, k);
+  }
+});
+test('traitScores: respuestas vacías o inválidas dan 0', () => {
+  const t = traitScores([], 3);
+  assert.equal(t.length, 6);
+  assert.deepEqual(t.map(x => x.key), RKEYS);
+  for (const x of t) assert.equal(x.pct, 0);
+  const fuera = traitScores([9, -1, 0, 0, 0, 0, 0, 0], 3);
+  assert.equal(fuera.length, 6);
+  for (const x of fuera) assert.ok(Number.isInteger(x.pct) && x.pct >= 0 && x.pct <= 100, x.key);
+});
+test('areaTraitProfile es determinista y tiene un rasgo > 50', () => {
+  for (const k of KEYS) {
+    const a = areaTraitProfile(k, 3), b = areaTraitProfile(k, 3);
+    assert.deepEqual(a, b);
+    assert.equal(a.length, 6);
+    assert.ok(Math.max(...a.map(x => x.pct)) > 50, k);
+  }
+});
+
+test('cada RASGO tiene nom en minúscula inicial', () => {
+  for (const r of dataAreas.RASGOS) assert.match(r.nom, /^[a-zá-úñ]/);
 });

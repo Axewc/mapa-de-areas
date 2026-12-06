@@ -755,6 +755,105 @@ function suggestLine(ranked, lines) {
   return { line: null, area: null, exact: false };
 }
 
+// ---------- Reglas del informe ----------
+// campo: 'nom' (en minúsculas, para frases; por omisión) o 'name' (el nombre del eje).
+function rasgoName(rasgos, key, campo) {
+  for (var i = 0; i < rasgos.length; i++) if (rasgos[i].key === key) return rasgos[i][campo || 'nom'];
+  return key;
+}
+
+// (No se llama pctOf: ese nombre global ya es de pantallas-estudio.js y en el navegador lo pisaría.)
+function traitPct(list, key) {
+  for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].pct;
+  return 0;
+}
+
+// Mayor diferencia área − estudiante, solo si pasa de 25; a igualdad, el primero de `mine` (orden de RASGOS).
+// skip: claves que no cuentan (traitHighlights deja fuera los dos rasgos en los que destacas).
+function traitGap(mine, area, skip) {
+  var best = null;
+  for (var i = 0; i < mine.length; i++) {
+    if (skip && skip.indexOf(mine[i].key) !== -1) continue;
+    var d = traitPct(area, mine[i].key) - mine[i].pct;
+    if (d > 25 && (best === null || d > best.diff)) best = { key: mine[i].key, diff: d };
+  }
+  return best;
+}
+
+// Los dos rasgos más altos del estudiante (a igualdad, el orden de RASGOS) y la brecha con el área, elegida entre los
+// otros cuatro: así «destacas en X» y «el área suele usar más X» nunca nombran el mismo rasgo.
+function traitHighlights(mine, areaProf) {
+  var idx = [];
+  for (var i = 0; i < mine.length; i++) idx.push(i);
+  idx.sort(function (a, b) { return mine[b].pct - mine[a].pct || a - b; });
+  var top = [mine[idx[0]].key, mine[idx[1]].key];
+  return { top: top, gap: traitGap(mine, areaProf, top) };
+}
+
+function informeReading(ranked, mine, areaProf, areas, rasgos) {
+  var out = ['Tus respuestas se parecen más a ' + areas[ranked[0].key].name + '.'];
+  var h = traitHighlights(mine, areaProf);
+  out.push('En rasgos, destacas en ' + rasgoName(rasgos, h.top[0]) + ' y ' + rasgoName(rasgos, h.top[1]) + '.');
+  out.push(h.gap ? 'El área suele usar más ' + rasgoName(rasgos, h.gap.key) + '.' : 'Tu perfil de rasgos se parece al del área.');
+  return out;
+}
+
+function stationStatus(state, station) {
+  if (isVisited(state, station)) return 'Vista';
+  return stationProgress(state, station) > 0 ? 'En progreso' : 'Sin empezar';
+}
+
+function referenceLine(state, ranked, lines) {
+  var sug = suggestLine(ranked, lines);
+  var goal = state && state.goal;
+  var ok = false;
+  if (goal && Array.isArray(lines)) for (var i = 0; i < lines.length; i++) if (lines[i].id === goal) ok = true;
+  return { line: ok ? goal : sug.line, suggested: sug.line, fromGoal: ok, exact: sug.exact };
+}
+
+function informePlan(state, lineObj, ranked, areas, stations) {
+  var a1 = areas[ranked[0].key], a2 = areas[ranked[1].key];
+  var p1 = a1.projects || [], p2 = a2.projects || [];
+  var pick = function (list, token, fallbackIdx, skip) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i] !== skip && list[i].t.indexOf(token) !== -1) return list[i];
+    if (list[fallbackIdx] && list[fallbackIdx] !== skip) return list[fallbackIdx];
+    for (i = 0; i < list.length; i++) if (list[i] !== skip) return list[i];
+    return null;
+  };
+  var pend = [];
+  if (lineObj) {
+    for (var i = 0; i < lineObj.stations.length; i++) {
+      var st = stations[lineObj.stations[i]];
+      if (st && stationStatus(state, st) !== 'Vista') pend.push(st);
+    }
+  }
+  var d30 = [], d60 = [], d90 = [];
+  var a = pick(p1, 'fin de semana', 0);
+  if (a) d30.push('Proyecto: ' + a.n + ' (' + a.t + ').');
+  for (var j = 0; j < pend.length && j < 2; j++) d30.push('Estación: ' + pend[j].name + '.');
+  var b = pick(p1, '2 semanas', 1, a);
+  if (b) d60.push('Proyecto: ' + b.n + ' (' + b.t + ').');
+  d60.push('Haz esta pregunta a alguien del área: ' + a1.ask);
+  if (lineObj) {
+    if (pend.length > 2) for (var k = 2; k < pend.length; k++) d90.push('Estación: ' + pend[k].name + '.');
+    else d90.push('Repasa las estaciones de la línea.');
+  }
+  if (p2[0]) d90.push('Proyecto: ' + p2[0].n + ' (' + p2[0].t + ').');
+  return { d30: d30, d60: d60, d90: d90 };
+}
+
+function tutorQuestions(ranked, gap, refLine, areas, rasgos) {
+  var n1 = areas[ranked[0].key].name, n2 = areas[ranked[1].key].name;
+  var q = ['¿Qué materias o proyectos de la carrera me acercan a ' + n1 + '?',
+    '¿Conoces a alguien en ' + n1 + ' o ' + n2 + ' con quien pueda platicar?'];
+  // Tres preguntas como máximo (la sección 6 es lo primero que se recorta): la de la brecha si la hay, si no la de la línea.
+  if (gap) q.push('Donde más me alejo del perfil del área es en ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad me ayudaría con eso?');
+  else if (refLine) q.push('¿Qué opinas de ' + refLine.title + ' como meta para los próximos meses?');
+  else q.push('¿Qué te llamó la atención de este informe?');
+  return q;
+}
+
 // Índices de las (hasta) 2 preguntas cuya opción elegida dio más puntos a areaKey, de mayor a menor;
 // a igualdad, la más temprana. Las que dieron 0 no cuentan.
 function whyAnswers(set, answers, areaKey) {
@@ -974,6 +1073,7 @@ function shareUrl(ref) {
 if (typeof module !== 'undefined') module.exports = {
   SITE_URL: SITE_URL, stampsOf: stampsOf, newStamps: newStamps, stampRings: stampRings, passportOrder: passportOrder,
   parseRef: parseRef, refHeadline: refHeadline, shareUrl: shareUrl,
+  traitHighlights: traitHighlights, rasgoName: rasgoName,
   adminRow: adminRow, adminCompare: adminCompare,
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,
@@ -985,6 +1085,7 @@ if (typeof module !== 'undefined') module.exports = {
   totalXp: totalXp, level: level, weekKey: weekKey, streak: streak, streakCurrent: streakCurrent, mergeState: mergeState,
   applyShortcut: applyShortcut, sessionTail: sessionTail,
   segmentOffsets: segmentOffsets, lineasFor: lineasFor,
-  lineForArea: lineForArea, suggestLine: suggestLine, whyAnswers: whyAnswers, validQuiz: validQuiz,
+  lineForArea: lineForArea, suggestLine: suggestLine,
+  traitGap: traitGap, informeReading: informeReading, stationStatus: stationStatus, referenceLine: referenceLine, informePlan: informePlan, tutorQuestions: tutorQuestions, whyAnswers: whyAnswers, validQuiz: validQuiz,
   MAP_GEO: MAP_GEO, mapTextW: mapTextW, coreSegHitsBox: coreSegHitsBox, mapLabelLines: mapLabelLines, mapMarkerW: mapMarkerW, mapLayout: mapLayout, mapVariantFor: mapVariantFor, lineBox: lineBox, mapIssues: mapIssues, octiRoute: octiRoute, octiOffset: octiOffset, mapCrossings: mapCrossings, mapOverlaps: mapOverlaps
 };
