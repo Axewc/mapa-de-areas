@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const { ESTACIONES } = require('../js/data-estaciones.js');
-const { todayYmd, addDays, weekKey, suggestLine, whyAnswers, lineForArea } = require('../js/core.js');
-const { scoreAnswers, SETS, AREAS } = require('../js/data-areas.js');
+const { todayYmd, addDays, weekKey, suggestLine, whyAnswers, lineForArea, informeReading } = require('../js/core.js');
+const { scoreAnswers, SETS, AREAS, RASGOS, traitScores, areaTraitProfile } = require('../js/data-areas.js');
 const { LINEAS } = require('../js/data-lineas.js');
 
 const INDEX_URL = 'file://' + path.resolve(__dirname, '../index.html');
@@ -233,6 +233,7 @@ async function visualPass(browser, viewport, colorScheme) {
   await check('cuestionario-pregunta');
   await answerQuiz(page, '11111111');
   await check('cuestionario-resultado');
+  if (SHOTS) await page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, tag + '-informe-bloque.png'), animations: 'disabled' });
   await page.click('#s-result details.result-more > summary');
   await check('cuestionario-resultado-detalle');
   // Yo con cuenta: el correo, «Cerrar sesión» y Mis respuestas.
@@ -872,7 +873,7 @@ async function descubreScenarios(browser, setStep) {
   assert.equal(shape.h1, 1);
   assert.ok(shape.levels.includes(3), 'llega a h3');
   assert.deepEqual(shape.small, [], 'controles de menos de 44 px');
-  assert.ok(shape.height <= 1300, 'el resultado mide ' + shape.height + ' px a 390');
+  assert.ok(shape.height <= 1750, 'el resultado mide ' + shape.height + ' px a 390');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .why-a'), exp.why, '«Por qué te salió» coincide con whyAnswers');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .sr-only'), whyAnswers(SETS[3], exp.ans, exp.top).map((i) => SETS[3].qs[i].q + ': '), 'la pregunta, para lectores de pantalla');
   await checkLines(page, exp);
@@ -891,7 +892,7 @@ async function descubreScenarios(browser, setStep) {
   setStep('Descubre: con Tab, el foco no queda tapado por la barra inferior');
   await page.focus('#s-result #result-goal');
   const focused = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
     const f = await page.evaluate(() => {
       const e = document.activeElement;
@@ -902,8 +903,9 @@ async function descubreScenarios(browser, setStep) {
     focused.push(f.t);
     assert.ok(f.bottom <= f.bar, '«' + f.t + '» queda bajo la barra inferior (' + f.bottom + ' > ' + f.bar + ')');
   }
-  // Que no pase sin medir: recorre al menos 5 controles y llega hasta el último del resultado.
+  // Que no pase sin medir: recorre al menos 5 controles (también el nombre y «Descargar PDF») y llega hasta el último del resultado.
   assert.ok(focused.length >= 5, 'controles revisados: ' + focused.join(' | '));
+  assert.ok(focused.includes('Descargar PDF'), 'pasa por «Descargar PDF»: ' + focused.join(' | '));
   assert.equal(focused[focused.length - 1], 'Crear una cuenta en Yo', 'el último es el botón de #device-note');
 
   setStep('Descubre: «Ver detalle» plegado');
@@ -1014,7 +1016,7 @@ async function descubreScenarios(browser, setStep) {
   const ishape = await I.page.evaluate(resultShape);
   assert.deepEqual(ishape.jumps, []);
   assert.deepEqual(ishape.small, []);
-  assert.ok(ishape.height <= 1300, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
+  assert.ok(ishape.height <= 1750, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
   assert.deepEqual(I.errors, []);
   await ctxI.close();
 
@@ -1028,7 +1030,7 @@ async function descubreScenarios(browser, setStep) {
   await ML.page.click('#door-quiz');
   await answerQuiz(ML.page, mk);
   await checkLines(ML.page, me);
-  assert.ok((await ML.page.evaluate(resultShape)).height <= 1300);
+  assert.ok((await ML.page.evaluate(resultShape)).height <= 1750);
   assert.deepEqual(ML.errors, []);
   await ctxML.close();
 
@@ -1041,7 +1043,8 @@ async function descubreScenarios(browser, setStep) {
     await answerQuiz(P.page, keys);
     await P.page.waitForFunction(() => /No se pudo guardar en tu cuenta/.test(document.getElementById('save-note').textContent));
     const ph = (await P.page.evaluate(resultShape)).height;
-    assert.ok(ph <= 1300, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    assert.ok(ph <= 1750, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    console.log('  resultado ' + keys + ' con sesión y aviso de fallo: ' + ph + ' px a 390');
     assert.deepEqual(P.errors, []);
     await ctxP.close();
   }
@@ -2630,6 +2633,128 @@ const intentoInforme = (page) => page.evaluate(() => descargarInforme({
   fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
 }).then(() => 'resuelta', () => 'rechazada'));
 
+// Lo que el bloque «Tu informe» debe decir para unas respuestas (calculado en Node).
+function informeEsperado(keys) {
+  const ans = keys.split('').map((k) => Number(k) - 1);
+  const ranked = scoreAnswers(ans, 3), mine = traitScores(ans, 3), prof = areaTraitProfile(ranked[0].key, 3);
+  return { lectura: informeReading(ranked, mine, prof, AREAS, RASGOS).join(' '), rasgos: mine.map((m) => RASGOS.find((r) => r.key === m.key).name + ': ' + m.pct + '%') };
+}
+const ESTADOS_INFORME = { prep: 'Preparando tu informe…', listo: 'Listo: revisa tus descargas', error: 'No se pudo preparar el informe. Revisa tu conexión e inténtalo otra vez' };
+// Anota cada texto de #informe-estado y si el botón estaba desactivado en ese momento.
+const vigilarEstado = (page) => page.evaluate(() => {
+  window.__estados = [];
+  const est = document.getElementById('informe-estado'), btn = document.getElementById('informe-descargar');
+  new MutationObserver(() => window.__estados.push({ t: est.textContent, dis: btn.disabled })).observe(est, { childList: true, characterData: true, subtree: true });
+});
+
+// El bloque «Tu informe» en la pantalla de resultado: forma, accesibilidad, temas, descarga desde el botón y errores.
+async function informeBloque(browser, url, setStep) {
+  setStep('informe: el bloque aparece al terminar el cuestionario');
+  const keys = keysFor('bak');
+  const exp = informeEsperado(keys);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const { page, errors } = await openHome(ctx, { url });
+  await page.click('#door-quiz');
+  await answerQuiz(page, keys);
+  await page.waitForSelector('#s-result #informe');
+  assert.equal(await page.textContent('#informe #informe-h'), 'Tu informe');
+  const figs = await page.evaluate(() => Array.from(document.querySelectorAll('#informe .informe-figs svg'), (s) => {
+    const doc = new DOMParser().parseFromString(s.outerHTML, 'image/svg+xml');
+    return { ok: doc.documentElement.nodeName === 'svg' && !doc.querySelector('parsererror'), role: s.getAttribute('role'), label: s.getAttribute('aria-label') || '' };
+  }));
+  assert.equal(figs.length, 2, 'dos telarañas');
+  figs.forEach((f) => { assert.ok(f.ok, 'SVG bien formado'); assert.equal(f.role, 'img'); assert.match(f.label, /%/, 'aria-label con cifras: ' + f.label); });
+  assert.equal(await page.textContent('#informe-lectura'), exp.lectura, 'la lectura es informeReading');
+  assert.deepEqual(await textsOf(page, '#informe ul.sr-only#informe-rasgos li'), exp.rasgos, 'los seis rasgos con su porcentaje');
+  const forma = await page.evaluate(() => {
+    const inp = document.getElementById('informe-nombre'), lab = document.querySelector('label[for=informe-nombre]');
+    const btn = document.getElementById('informe-descargar'), est = document.getElementById('informe-estado');
+    return { lab: lab && lab.textContent, max: inp.getAttribute('maxlength'), ac: inp.getAttribute('autocomplete'), labels: inp.labels.length,
+      btn: btn.textContent, btnH: btn.getBoundingClientRect().height, live: est.getAttribute('aria-live'),
+      fine: Array.from(document.querySelectorAll('#informe p.fine'), (p) => p.textContent) };
+  });
+  assert.deepEqual({ lab: forma.lab, max: forma.max, ac: forma.ac, labels: forma.labels, btn: forma.btn, live: forma.live },
+    { lab: 'Tu nombre (opcional)', max: '60', ac: 'name', labels: 1, btn: 'Descargar PDF', live: 'polite' });
+  assert.ok(forma.btnH >= 44, 'el botón mide ' + forma.btnH + ' px');
+  assert.ok(forma.fine.includes('4 a 6 páginas · para guardarlo o llevarlo a tu tutor'));
+  const shape = await page.evaluate(resultShape);
+  assert.ok(shape.height <= 1750, 'el resultado con el informe mide ' + shape.height + ' px a 390');
+  assert.deepEqual(shape.small, []);
+  assert.deepEqual(shape.jumps, []);
+  console.log('  informe: resultado a 390 px = ' + shape.height + ' px');
+  const lado = await page.evaluate(() => Array.from(document.querySelectorAll('#informe .informe-figs svg'), (s) => s.getBoundingClientRect().top));
+  assert.equal(lado[0], lado[1], 'a 390 px las telarañas van lado a lado');
+
+  setStep('informe: descargar desde el botón con nombre');
+  await page.fill('#informe-nombre', '  Ana  ');
+  await vigilarEstado(page);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#informe-descargar')]);
+  assert.match(dl.suggestedFilename(), /^informe-mapa-de-areas-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'informe-ui-'));
+  const file = path.join(dir, 'ui.pdf');
+  await dl.saveAs(file);
+  const texto = require('node:child_process').execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' });
+  assert.match(texto, /Preparado para Ana\s*\n/, 'el nombre recortado va en la portada');
+  await page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.listo);
+  const estados = await page.evaluate(() => window.__estados);
+  assert.ok(estados.some((e) => e.t === ESTADOS_INFORME.prep && e.dis), 'pasa por «Preparando…» con el botón desactivado: ' + JSON.stringify(estados));
+  assert.equal(await page.isDisabled('#informe-descargar'), false, 'al terminar, el botón vuelve a funcionar');
+  const guardado = await page.evaluate(() => Object.keys(localStorage).filter((k) => /Ana/.test(localStorage.getItem(k)) || /Ana/.test(k)));
+  assert.deepEqual(guardado, [], 'el nombre no se guarda en localStorage');
+
+  setStep('informe: doble clic rápido da una sola descarga');
+  let bajadas = 0;
+  page.on('download', () => { bajadas++; });
+  await page.dblclick('#informe-descargar');
+  await page.waitForTimeout(3000);
+  assert.equal(bajadas, 1, 'un doble clic descarga una vez');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  setStep('informe: con pdfmake bloqueado, el botón avisa y se puede reintentar');
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const b = await openHome(ctxB, { url, quiz: quizFor(keys) });
+  await b.page.waitForSelector('#s-result #informe');
+  await b.page.route(/vendor\/pdfmake/, (r) => r.abort());
+  await b.page.click('#informe-descargar');
+  await b.page.waitForFunction((t) => document.getElementById('informe-estado').textContent === t, ESTADOS_INFORME.error);
+  assert.equal(await b.page.isDisabled('#informe-descargar'), false, 'el botón se puede reintentar');
+  assert.equal(await b.page.textContent('#s-result h1'), AREAS.bak.name, 'el resultado sigue ahí');
+  assert.equal(await b.page.locator('#s-result details.result-more').count(), 1);
+  assert.deepEqual(b.errors, []);
+  await ctxB.close();
+
+  setStep('informe: Descubre con un resultado guardado muestra el bloque');
+  const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const d = await openHome(ctxD, { url, quiz: quizFor(keys), local: JSON.stringify(progressState()) });
+  await d.page.waitForSelector('#s-hoy:not([hidden])');
+  await d.page.click('#tabbar [data-tab=descubre]');
+  await d.page.waitForSelector('#s-result:not([hidden]) #informe');
+  assert.equal(await d.page.textContent('#informe-lectura'), exp.lectura);
+  assert.deepEqual(d.errors, []);
+  await ctxD.close();
+
+  for (const width of [320, 360, 390]) for (const cs of ['light', 'dark']) {
+    setStep('informe: el bloque a ' + width + ' px, tema ' + cs);
+    const c = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: cs, deviceScaleFactor: 1 });
+    const v = await openHome(c, { url, quiz: quizFor(keys) });
+    await v.page.waitForSelector('#s-result #informe');
+    assert.ok(await v.page.evaluate(noHScroll), 'sin scroll horizontal a ' + width);
+    const m = await v.page.evaluate(() => {
+      const s = Array.from(document.querySelectorAll('#informe .informe-figs svg'), (x) => x.getBoundingClientRect());
+      const tu = document.querySelector('#informe .informe-figs svg:last-of-type polygon');
+      return { top2: s[1].top, bottom1: s[0].bottom, same: s[0].top === s[1].top, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
+    });
+    if (width === 320) assert.ok(m.top2 > m.bottom1, 'a 320 px las telarañas se apilan');
+    else assert.ok(m.same, 'a ' + width + ' px van lado a lado');
+    assert.notEqual(m.stroke, m.bg, 'el trazo de «tú» se distingue del fondo (' + cs + ')');
+    assert.notEqual(m.stroke, 'none');
+    if (SHOTS) await v.page.locator('#s-result #informe').screenshot({ path: path.join(SHOTS, 'informe-' + width + '-' + cs + '.png'), animations: 'disabled' });
+    assert.deepEqual(v.errors, []);
+    await c.close();
+  }
+}
+
 async function informeScenarios(browser, setStep) {
   const os = require('node:os');
   const dir = process.env.INFORME_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
@@ -2677,6 +2802,8 @@ async function informeScenarios(browser, setStep) {
       assert.deepEqual(errors, []);
       await ctx.close();
     }
+
+    await informeBloque(browser, url, setStep);
 
     setStep('informe: pdfmake bloqueado y un segundo intento');
     const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });

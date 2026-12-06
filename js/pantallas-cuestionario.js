@@ -28,6 +28,7 @@ var uploadingT = null; // t del intento que esta pestaña está subiendo
 var uploadingUid = null; // y a qué cuenta (otra cuenta lo sube aparte, aunque sea el mismo intento)
 var uploadingP = null; // promesa de esa subida (la devuelve uploadQuiz() si se pide otra vez el mismo intento y cuenta)
 var copyTimer = null;
+var informeEnCurso = false; // hay un PDF preparándose: el botón (aunque se redibuje el resultado) no pide otro
 var SAVED_NOTE = 'Guardado en tu cuenta.';
 var OTHER_NOTE = 'Este resultado se guardó en otra cuenta; no se sube a la tuya.';
 var QUIZ_LOCK = 'mapa.quiz.upload'; // Web Lock que hace exclusiva la subida entre pestañas
@@ -369,6 +370,81 @@ function uploadInsert(t, ans, stored, uid) {
   });
 }
 
+// ---------- Bloque «Tu informe» ----------
+var INFORME_MSG = { prep: 'Preparando tu informe…', listo: 'Listo: revisa tus descargas',
+  error: 'No se pudo preparar el informe. Revisa tu conexión e inténtalo otra vez' };
+
+function rasgoNombre(key) {
+  for (var i = 0; i < RASGOS.length; i++) if (RASGOS[i].key === key) return RASGOS[i].name;
+  return key;
+}
+
+// Telarañas pequeñas: sin etiquetas en los ejes (a 160 px no se leerían); las cifras van en el aria-label, en la lista
+// oculta y, para las áreas, en las barras de «Ver detalle». Los colores los pone el CSS (.informe-fig), según el tema.
+function informeFig(svg, caption) {
+  var f = el('figure', { class: 'informe-fig' });
+  f.innerHTML = svg; // cadena de radarSvg: solo números y nombres escapados, nunca el nombre del estudiante
+  f.append(el('figcaption', { 'aria-hidden': 'true', text: caption }));
+  return f;
+}
+
+// nombre: lo que ya estaba escrito (al redibujar la misma pantalla); vive solo en el campo, nunca se guarda.
+function informeBlock(ans, ranked, nombre) {
+  var k1 = ranked[0].key, keys = Object.keys(AREAS), pct = {};
+  ranked.forEach(function (r) { pct[r.key] = r.pct; });
+  var mine = traitScores(ans, 3), prof = areaTraitProfile(k1, 3);
+  var lista = function (xs) { return xs.map(function (m) { return rasgoNombre(m.key) + ' ' + m.pct + '%'; }).join(', '); };
+  var vacio = function () { return ''; };
+  var fig1 = radarSvg({ ejes: keys.map(vacio), tam: 140, fuente: 1, // sin etiquetas: fuente 1 deja el margen mínimo
+    series: [{ valores: keys.map(function (k) { return pct[k]; }), trazo: 'solido', color: 'currentColor', relleno: 'currentColor' }],
+    etiqueta: 'Tu afinidad con las nueve áreas: ' + ranked.map(function (r) { return AREAS[r.key].name + ' ' + r.pct + '%'; }).join(', ') });
+  var fig2 = radarSvg({ ejes: RASGOS.map(vacio), tam: 140, fuente: 1,
+    series: [{ valores: mine.map(function (m) { return m.pct; }), trazo: 'solido', color: 'currentColor', relleno: 'currentColor' },
+      { valores: prof.map(function (m) { return m.pct; }), trazo: 'discontinuo', color: 'currentColor' }],
+    etiqueta: 'Tus rasgos: ' + lista(mine) + '. Perfil típico de ' + AREAS[k1].name + ': ' + lista(prof) + '.' });
+  var rasgos = el('ul', { class: 'sr-only', id: 'informe-rasgos' });
+  mine.forEach(function (m) { rasgos.append(el('li', { text: rasgoNombre(m.key) + ': ' + m.pct + '%' })); });
+
+  var input = el('input', { class: 'field', id: 'informe-nombre', type: 'text', maxlength: '60', autocomplete: 'name', spellcheck: 'false' });
+  if (nombre) input.value = nombre;
+  var btn = el('button', { class: 'btn', id: 'informe-descargar', type: 'button', text: 'Descargar PDF' });
+  var estado = el('p', { class: 'small', id: 'informe-estado', 'aria-live': 'polite' });
+  if (informeEnCurso) { btn.disabled = true; estado.textContent = INFORME_MSG.prep; }
+  btn.addEventListener('click', function () { informeDescargar(ans); });
+
+  return el('section', { class: 'stack tight informe', id: 'informe', 'aria-labelledby': 'informe-h' },
+    el('h2', { id: 'informe-h', text: 'Tu informe' }),
+    el('div', { class: 'informe-figs' }, informeFig(fig1, 'Tus nueve áreas'), informeFig(fig2, 'Tus rasgos; punteado, el área')),
+    rasgos,
+    el('p', { id: 'informe-lectura', text: informeReading(ranked, mine, prof, AREAS, RASGOS).join(' ') }),
+    el('div', { class: 'informe-nombre' }, el('label', { for: 'informe-nombre', text: 'Tu nombre (opcional)' }), input),
+    el('div', { class: 'informe-acc' }, btn, el('p', { class: 'fine', text: '4 a 6 páginas · para guardarlo o llevarlo a tu tutor' })),
+    estado);
+}
+
+// Se buscan los nodos al terminar: el resultado pudo redibujarse mientras se preparaba el PDF.
+function informeAviso(msg, busy) {
+  var b = document.getElementById('informe-descargar'), e = document.getElementById('informe-estado');
+  if (b) b.disabled = busy;
+  if (e) e.textContent = msg;
+}
+
+function informeDescargar(ans) {
+  if (informeEnCurso) return;
+  informeEnCurso = true;
+  informeAviso(INFORME_MSG.prep, true);
+  var input = document.getElementById('informe-nombre');
+  var fin = function (msg) { informeEnCurso = false; informeAviso(msg, false); };
+  var p;
+  try {
+    p = descargarInforme({ answers: ans.slice(), state: state, nombre: nombreLimpio(input ? input.value : ''), hoy: todayYmd(),
+      fuentes: { AREAS: AREAS, SETS: SETS, RASGOS: RASGOS, LINEAS: LINEAS, ESTACIONES: ESTACIONES, PERFILES: PERFILES, REFS: REFS, REFS_GENERALES: REFS_GENERALES } });
+  } catch (e) {
+    p = Promise.reject(e);
+  }
+  p.then(function () { fin(INFORME_MSG.listo); }, function () { fin(INFORME_MSG.error); });
+}
+
 // Resultado corto. opts.fresh: recién terminado (guarda e inserta una vez); si no, reabierto desde Descubre (no inserta).
 // opts.keep: redibujar la misma pantalla (tras iniciar sesión o sincronizar) sin mover el scroll y conservando el detalle abierto.
 function renderResult(ans, opts) {
@@ -377,6 +453,8 @@ function renderResult(ans, opts) {
   var same = !o.fresh && sameAnswers(resultShown, ans);
   var oldMore = root.querySelector('details.result-more');
   var wasOpen = !!(o.keep && same && oldMore && oldMore.open);
+  var oldName = root.querySelector('#informe-nombre');
+  var nombre = o.keep && same && oldName ? oldName.value : '';
   resultShown = ans.slice();
   var ranked = scoreAnswers(ans, 3);
   if (o.fresh) saveResult(ans);
@@ -427,6 +505,7 @@ function renderResult(ans, opts) {
   root.append(el('section', { class: 'stack tight', 'aria-labelledby': 'others-h2' }, el('h2', { id: 'others-h2', text: 'Tus otras dos áreas' }), others));
 
   root.append(el('p', { class: 'fine', text: 'Es una afinidad para empezar a explorar, no un veredicto.' }));
+  root.append(informeBlock(ans, ranked, nombre));
   root.append(resultMore(ranked, wasOpen));
   root.append(resultFooter(resultSummary(ranked, line)));
   show('result', !!o.keep);
