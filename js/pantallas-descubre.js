@@ -1,16 +1,6 @@
 // Entrada (primera visita, con dos puertas) y pestaña Descubre (invitación al cuestionario o el último resultado).
 // Script clásico (ES5). Usa las globales de app.js (storage, session), de ui.js y de las demás pantallas-*.js.
 
-// Botón-tarjeta de la entrada: título, subtítulo y flecha decorativa.
-function doorButton(id, title, sub, fn) {
-  var b = el('button', { class: 'door', id: id, type: 'button' },
-    el('span', { class: 'door-t', text: title }),
-    el('span', { class: 'door-s', text: sub }),
-    el('span', { class: 'go', 'aria-hidden': 'true', text: '→' }));
-  b.addEventListener('click', fn);
-  return b;
-}
-
 // ---------- Entrada ----------
 function renderEntrada(keep) {
   var root = screens.entrada;
@@ -18,13 +8,18 @@ function renderEntrada(keep) {
   root.append(hubHead(), el('div', { class: 'hub-title' },
     el('h1', { text: '¿Por dónde empiezas?' }),
     el('p', { class: 'lede', text: 'Descubre qué área de computación va contigo o elige directo la vacante que quieres alcanzar.' })));
-  root.append(el('div', { class: 'doors' },
-    doorButton('door-quiz', 'No sé qué área me va', '8 preguntas · 5 minutos · sin cuenta', function () {
-      withDir('forward', function () { startQuiz(); });
-    }),
-    doorButton('door-goal', 'Ya sé qué quiero', 'Elige una vacante real como meta', function () {
-      withDir('forward', function () { renderPick(); });
-    })));
+  root.append(board('SALIDAS', [
+    { lead: '01', text: 'No sé qué área me va', tail: '8 preguntas · 5 minutos · sin cuenta', id: 'door-quiz',
+      onClick: function () { withDir('forward', function () { startQuiz(); }); } },
+    { lead: '02', text: 'Ya sé qué quiero', tail: 'Elige una vacante real como meta', id: 'door-goal',
+      onClick: function () { withDir('forward', function () { renderPick(); }); } }
+  ], { flap: true, id: 'salidas-h' }));
+  // Las 12 líneas, solo como adorno informativo (no interactivo).
+  var strip = el('ul', { class: 'line-strip' });
+  LINEAS.forEach(function (l) {
+    strip.append(el('li', { class: 'l' + l.n, 'aria-label': 'L' + l.n + ' · ' + l.title, text: 'L' + l.n }));
+  });
+  root.append(strip);
   // Quien ya tiene cuenta puede entrar antes de elegir, para traer su meta de la nube sin pisarla.
   if (!session) root.append(el('div', { class: 'pick-login' }, signInBlock('pick-', '¿Ya tienes cuenta? Entra', true)));
   show('entrada', keep);

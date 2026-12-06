@@ -33,11 +33,11 @@ if (typeof document !== 'undefined') {
 }
 var currentScreen = null;
 // Pestaña que se marca en cada pantalla y pantallas sin barra inferior.
-var TAB_OF = { hoy: 'hoy', mapa: 'mapa', linea: 'mapa', estacion: 'mapa', descubre: 'descubre', quiz: 'descubre', result: 'descubre', yo: 'yo', history: 'yo', admin: 'yo' };
+var TAB_OF = { hoy: 'hoy', mapa: 'mapa', linea: 'mapa', estacion: 'mapa', descubre: 'descubre', quiz: 'descubre', result: 'descubre', yo: 'yo', pasaporte: 'yo', history: 'yo', admin: 'yo' };
 var NO_TABBAR = { sesion: true, quiz: true, pick: true, entrada: true };
 // Título de la pestaña del navegador en cada pantalla: «<título> · Mapa de áreas». La entrada usa solo «Mapa de áreas».
 var SCREEN_TITLE = { pick: 'Elige tu meta', hoy: 'Hoy', mapa: 'Mapa', linea: 'Línea', estacion: 'Estación', sesion: 'Sesión de estudio',
-  descubre: 'Descubre', quiz: 'Cuestionario', result: 'Tu resultado', yo: 'Yo', history: 'Mis respuestas', admin: 'Vista docente' };
+  descubre: 'Descubre', quiz: 'Cuestionario', result: 'Tu resultado', yo: 'Yo', pasaporte: 'Pasaporte', history: 'Mis respuestas', admin: 'Vista docente' };
 var tabNav = false; // true mientras se atiende un clic en la barra inferior (app.js)
 // Dirección de la navegación en curso ('forward' | 'backward' | null), para show(). La pone withDir().
 var navDir = null;
@@ -83,12 +83,19 @@ function withDir(dir, fn) {
   try { fn(); } finally { navDir = prev; }
 }
 
+var refBanner = null, refBannerScreen = null;
+
 // Cambia de pantalla. keep: no regresa al inicio de la página (para volver a dibujar la misma pantalla).
 // dir ('forward' | 'backward', o el de withDir): con View Transitions, el cambio se anima en esa dirección; sin dir,
 // con keep o sin soporte, cambia al instante.
 // Foco: si el cambio vino de la barra inferior, se queda en su botón; si no, pasa al título de la pantalla.
 // Al redibujar (keep) solo se mueve si el elemento enfocado de esa pantalla desapareció.
 function show(name, keep, dir) {
+  // El aviso de ?ref vive solo en la pantalla de arranque: al redibujarla sigue ahí; en cualquier otra navegación se quita.
+  if (refBanner) {
+    if (keep && name === refBannerScreen && screens[name]) screens[name].prepend(refBanner);
+    else { refBanner.remove(); refBanner = null; refBannerScreen = null; }
+  }
   var first = currentScreen === null;
   var fromTab = tabNav;
   currentScreen = name;
@@ -136,6 +143,29 @@ function paintScreen(name, keep, first, fromTab) {
   } else if (!first && (!fromTab || NO_TABBAR[name])) focusHeading(screens[name]);
 }
 
+// Tablero de salidas. rows: [{ lead, text, tail?, color?, onClick?, id? }]. Con onClick la fila es un botón (≥ 44 px).
+// opts: { id (del título), flap (cada fila aparece con un giro, solo con movimiento permitido) }.
+function board(title, rows, opts) {
+  var o = opts || {};
+  var list = el('ul', { class: 'board-rows' });
+  rows.forEach(function (r) {
+    var kids = [el('span', { class: 'board-lead', text: r.lead }), el('span', { class: 'board-text', text: r.text })];
+    if (r.tail) kids.push(el('span', { class: 'board-tail', text: r.tail }));
+    var a = { class: 'board-row' + (r.color ? ' ' + r.color : '') };
+    if (r.id) a.id = r.id;
+    var row;
+    if (r.onClick) {
+      a.type = 'button';
+      row = el.apply(null, ['button', a].concat(kids));
+      row.addEventListener('click', r.onClick);
+    } else row = el.apply(null, ['div', a].concat(kids));
+    list.append(el('li', null, row));
+  });
+  var t = el('h2', { class: 'board-title', text: title });
+  if (o.id) t.id = o.id;
+  return el('section', { class: 'board' + (o.flap ? ' flap' : ''), 'aria-labelledby': o.id || null }, t, list);
+}
+
 // Aviso discreto: uno a la vez, se cierra solo a los 6 s o con su botón. #notices es role="status".
 var noticeTimer = null;
 function showNotice(text) {
@@ -172,9 +202,10 @@ function glossFor(texts, title, limit) {
 }
 
 function fmtDate(iso) { return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' }); }
-function navBack() {
+// Botón «← Volver». Sin argumento regresa a Yo; con una función, a donde esa función dibuje.
+function navBack(back) {
   var b = el('button', { class: 'linkbtn', type: 'button', text: '← Volver' });
-  b.addEventListener('click', function () { withDir('backward', function () { renderYo(); }); });
+  b.addEventListener('click', function () { withDir('backward', function () { (back || renderYo)(); }); });
   return el('div', { class: 'topnav' }, b);
 }
 function fmtDay(ymd) { return new Date(ymd + 'T12:00:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }); }

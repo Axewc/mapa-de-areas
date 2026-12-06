@@ -858,7 +858,122 @@ function adminCompare(a, b) {
   return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
 }
 
+// Sellos del pasaporte. Tinta: estación visitada (sus seis ítems en caja >= 1). Oro: los seis en caja >= 4.
+// El oro se deriva: un error posterior lo baja a tinta, pero la tinta no se pierde (un error deja el ítem en caja 1).
+// Sello de línea: todas sus estaciones existentes tienen sello; una línea sin estaciones existentes nunca se sella.
+var SITE_URL = 'https://mapa-de-areas.vercel.app';
+
+function stampsOf(state, lines, stations) {
+  var out = { stations: {}, lines: {} }, k, i, j;
+  for (k in stations) {
+    if (!Object.prototype.hasOwnProperty.call(stations, k)) continue;
+    var ids = itemIds(stations[k]), low = 5;
+    for (i = 0; i < ids.length; i++) { var b = boxOf(state, ids[i]); if (b < low) low = b; }
+    if (low >= 4) out.stations[k] = 'gold';
+    else if (low >= 1) out.stations[k] = 'ink';
+  }
+  for (i = 0; i < lines.length; i++) {
+    var l = lines[i], n = 0, all = true;
+    for (j = 0; j < l.stations.length; j++) {
+      if (!Object.prototype.hasOwnProperty.call(stations, l.stations[j])) continue;
+      n++;
+      if (!out.stations[l.stations[j]]) all = false;
+    }
+    if (n > 0 && all) out.lines[l.id] = true;
+  }
+  return out;
+}
+
+// Sellos nuevos entre dos resultados de stampsOf: estaciones nuevas o que pasan de tinta a oro, luego líneas nuevas.
+function newStamps(before, after) {
+  var out = [], k;
+  for (k in after.stations) {
+    if (!Object.prototype.hasOwnProperty.call(after.stations, k)) continue;
+    var a = after.stations[k], b = before.stations[k];
+    if (!b || (b === 'ink' && a === 'gold')) out.push({ kind: 'station', id: k, level: a });
+  }
+  for (k in after.lines) {
+    if (!Object.prototype.hasOwnProperty.call(after.lines, k)) continue;
+    if (!before.lines[k]) out.push({ kind: 'line', id: k });
+  }
+  return out;
+}
+
+// Clases de color de las líneas que pasan por la estación, por n.
+function stampRings(stationId, lines) {
+  var hit = [], i;
+  for (i = 0; i < lines.length; i++) {
+    if (lines[i].stations.indexOf(stationId) !== -1) hit.push(lines[i]);
+  }
+  hit.sort(function (x, y) { return x.n - y.n; });
+  return hit.map(function (l) { return l.color; });
+}
+
+// Orden del pasaporte: primero las estaciones de la línea meta (en su orden), luego el resto.
+function passportOrder(goalLine, stations) {
+  var out = [], seen = {}, i, k;
+  if (goalLine) {
+    for (i = 0; i < goalLine.stations.length; i++) {
+      var id = goalLine.stations[i];
+      if (Object.prototype.hasOwnProperty.call(stations, id) && !seen[id]) { seen[id] = true; out.push(id); }
+    }
+  }
+  for (k in stations) {
+    if (Object.prototype.hasOwnProperty.call(stations, k) && !seen[k]) { seen[k] = true; out.push(k); }
+  }
+  return out;
+}
+
+// ?ref=r-<área> | s-<estación> | l-<línea>. Solo el primer ref; el id debe existir. Nunca lanza.
+function parseRef(search, areas, stations, lines) {
+  try {
+    var q = String(search || '');
+    if (q.charAt(0) === '?') q = q.slice(1);
+    var parts = q.split('&'), val = null, i;
+    for (i = 0; i < parts.length; i++) {
+      var eq = parts[i].indexOf('=');
+      if (eq === -1 || parts[i].slice(0, eq) !== 'ref') continue;
+      val = decodeURIComponent(parts[i].slice(eq + 1));
+      break;
+    }
+    if (val === null) return null;
+    var m = /^(r|s|l)-([a-z0-9-]{1,40})$/.exec(val);
+    if (!m) return null;
+    var kind = m[1], id = m[2], has = Object.prototype.hasOwnProperty;
+    if (kind === 'r') {
+      if (!areas || !has.call(areas, id) || lineForArea(id, lines) === null) return null;
+    } else if (kind === 's') {
+      if (!stations || !has.call(stations, id)) return null;
+    } else {
+      var found = false;
+      for (i = 0; i < lines.length; i++) if (lines[i].id === id) found = true;
+      if (!found) return null;
+    }
+    return { kind: kind, id: id };
+  } catch (e) {
+    return null;
+  }
+}
+
+function refHeadline(ref, areas, stations, lines) {
+  if (ref.kind === 'r') return 'Alguien salió ' + areas[ref.id].name + '. ¿Y tú?';
+  if (ref.kind === 's') return 'Alguien selló ' + stations[ref.id].name + '. ¿Y tú?';
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].id === ref.id) {
+      var t = lines[i].title;
+      return 'Alguien completó la L' + lines[i].n + ' · ' + t + (/\.$/.test(t) ? '' : '.') + ' ¿Y tú?';
+    }
+  }
+  return '';
+}
+
+function shareUrl(ref) {
+  return SITE_URL + '/' + ref.kind + '/' + ref.id;
+}
+
 if (typeof module !== 'undefined') module.exports = {
+  SITE_URL: SITE_URL, stampsOf: stampsOf, newStamps: newStamps, stampRings: stampRings, passportOrder: passportOrder,
+  parseRef: parseRef, refHeadline: refHeadline, shareUrl: shareUrl,
   adminRow: adminRow, adminCompare: adminCompare,
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,

@@ -47,7 +47,7 @@ async function setupRoutes(page) {
 const noHScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 // Abre el sitio. Por defecto sin sesión (la primera visita normal).
-// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion }.
+// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion, query (texto que se añade a la URL, p. ej. '?ref=r-dat') }.
 // `local` es el texto que se guarda en localStorage antes de cargar (null: no se toca); `quiz`, lo mismo para «mapa.quiz».
 // Sin `motion`, la página prefiere movimiento reducido: las transiciones entre pantallas terminan en uno o dos cuadros.
 async function openHome(context, opts) {
@@ -76,7 +76,7 @@ async function openHome(context, opts) {
     local: o.local === undefined ? null : o.local, quiz: o.quiz === undefined ? null : o.quiz, key: KEY });
   if (!o.motion) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (o.clock) await page.clock.setFixedTime(new Date(o.clock));
-  await page.goto(INDEX_URL);
+  await page.goto(INDEX_URL + (o.query || ''));
   await page.waitForSelector('#s-entrada:not([hidden]), #s-hoy:not([hidden]), #s-descubre:not([hidden]), #s-result:not([hidden])');
   return { page, errors };
 }
@@ -141,9 +141,13 @@ async function finishAllRight(page) {
 // haya scroll horizontal y, con SHOTS_DIR, guarda {ancho}-{tema}-{pantalla}.png. Los errores de JS de cada página fallan la prueba.
 async function visualPass(browser, viewport, colorScheme) {
   const tag = viewport.width + '-' + colorScheme;
+  const BOARD_SCREENS = ['entrada', 'hoy', 'hoy-l6']; // pantallas con tablero: la revisión de ≥ 44 px no pasa con cero renglones
   const shoot = async (page, name) => {
     await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
     assert.ok(await page.evaluate(noHScroll), 'scroll horizontal en ' + name + ' (' + tag + ')');
+    const rows = await page.evaluate(() => Array.from(document.querySelectorAll('.board-row')).filter((r) => r.offsetParent !== null).map((r) => r.getBoundingClientRect().height));
+    if (BOARD_SCREENS.indexOf(name) !== -1) assert.ok(rows.length >= 1, 'sin renglones del tablero en ' + name + ' (' + tag + ')');
+    rows.forEach((h) => assert.ok(h >= 44, 'renglón del tablero de ' + Math.round(h) + ' px en ' + name + ' (' + tag + ')'));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, tag + '-' + name + '.png'), fullPage: true, animations: 'disabled' });
   };
   // Primera visita: la entrada y Elegir meta sin meta, sin barra inferior.
@@ -165,6 +169,11 @@ async function visualPass(browser, viewport, colorScheme) {
   await page.click('#tabbar [data-tab=yo]');
   await page.waitForSelector('#s-yo:not([hidden])');
   await check('yo');
+  await page.click('#s-yo #to-pasaporte');
+  await page.waitForSelector('#s-pasaporte:not([hidden]) svg[role=img]');
+  await check('pasaporte');
+  await page.click('#s-pasaporte .topnav button');
+  await page.waitForSelector('#s-yo:not([hidden])');
   await page.click('#s-yo button:has-text("Cambiar de meta")');
   await page.waitForSelector('#s-pick:not([hidden])');
   await check('elegir');
@@ -264,6 +273,24 @@ async function visualPass(browser, viewport, colorScheme) {
   await shoot(q.page, 'cuestionario-resultado-ml');
   assert.deepEqual(q.errors, [], 'errores de JS en los resultados (' + tag + ')');
   await ctxQ.close();
+
+  // Cierre de sesión con un sello nuevo («Llegaste a…»): una estación a una respuesta de quedar visitada.
+  const ctxS = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
+  const near = progressState();
+  ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => {
+    for (let n = 0; n < 6; n++) if (id + '.' + n !== 'sql.5') near.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 };
+  });
+  near.items['git.0'].due = todayYmd();
+  near.items['datos.0'].due = todayYmd();
+  const S = await openHome(ctxS, { motion: false, local: JSON.stringify(near) });
+  await S.page.waitForSelector('#s-hoy:not([hidden])');
+  await S.page.click('#hoy-abordar');
+  await finishAllRight(S.page);
+  await S.page.waitForSelector('#s-sesion .session-end svg[role=img]');
+  assert.equal((await S.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + await S.page.evaluate(() => ESTACIONES.sql.name), 'encabezado del cierre con sello (' + tag + ')');
+  await shoot(S.page, 'sesion-cierre-sello');
+  assert.deepEqual(S.errors, [], 'errores de JS en el cierre con sello (' + tag + ')');
+  await ctxS.close();
 
   // Vista docente con filas sembradas (incluida una con correo largo y otra de otra versión).
   const ctxT = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 1 });
@@ -841,7 +868,7 @@ async function descubreScenarios(browser, setStep) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
   const { page, errors } = await openHome(ctx);
   assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('main > section'), (x) => x.id)),
-    ['s-entrada', 's-pick', 's-hoy', 's-mapa', 's-linea', 's-estacion', 's-sesion', 's-yo', 's-descubre', 's-quiz', 's-result', 's-history', 's-admin'], 'pantallas de main');
+    ['s-entrada', 's-pick', 's-hoy', 's-mapa', 's-linea', 's-estacion', 's-sesion', 's-yo', 's-pasaporte', 's-descubre', 's-quiz', 's-result', 's-history', 's-admin'], 'pantallas de main');
   await page.click('#door-quiz');
   await page.waitForSelector('#s-quiz:not([hidden]) .opt');
   assert.equal(await page.textContent('#counter'), 'Pregunta 1 de 8');
@@ -871,7 +898,7 @@ async function descubreScenarios(browser, setStep) {
   assert.equal(shape.h1, 1);
   assert.ok(shape.levels.includes(3), 'llega a h3');
   assert.deepEqual(shape.small, [], 'controles de menos de 44 px');
-  assert.ok(shape.height <= 1300, 'el resultado mide ' + shape.height + ' px a 390');
+  assert.ok(shape.height <= 1380, 'el resultado mide ' + shape.height + ' px a 390');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .why-a'), exp.why, '«Por qué te salió» coincide con whyAnswers');
   assert.deepEqual(await textsOf(page, '#s-result .why-list .sr-only'), whyAnswers(SETS[3], exp.ans, exp.top).map((i) => SETS[3].qs[i].q + ': '), 'la pregunta, para lectores de pantalla');
   await checkLines(page, exp);
@@ -1013,7 +1040,7 @@ async function descubreScenarios(browser, setStep) {
   const ishape = await I.page.evaluate(resultShape);
   assert.deepEqual(ishape.jumps, []);
   assert.deepEqual(ishape.small, []);
-  assert.ok(ishape.height <= 1300, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
+  assert.ok(ishape.height <= 1380, 'el resultado de investigación mide ' + ishape.height + ' px a 390');
   assert.deepEqual(I.errors, []);
   await ctxI.close();
 
@@ -1027,7 +1054,7 @@ async function descubreScenarios(browser, setStep) {
   await ML.page.click('#door-quiz');
   await answerQuiz(ML.page, mk);
   await checkLines(ML.page, me);
-  assert.ok((await ML.page.evaluate(resultShape)).height <= 1300);
+  assert.ok((await ML.page.evaluate(resultShape)).height <= 1380);
   assert.deepEqual(ML.errors, []);
   await ctxML.close();
 
@@ -1040,7 +1067,7 @@ async function descubreScenarios(browser, setStep) {
     await answerQuiz(P.page, keys);
     await P.page.waitForFunction(() => /No se pudo guardar en tu cuenta/.test(document.getElementById('save-note').textContent));
     const ph = (await P.page.evaluate(resultShape)).height;
-    assert.ok(ph <= 1300, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
+    assert.ok(ph <= 1380, 'el resultado ' + keys + ' con sesión y aviso de fallo mide ' + ph + ' px a 390');
     assert.deepEqual(P.errors, []);
     await ctxP.close();
   }
@@ -2373,6 +2400,626 @@ async function mapa3dScenarios(browser, setStep) {
   await ctx.close();
 }
 
+// Tablero de andén: SALIDAS en la entrada y aviso de ?ref (Tarea 2 de «Andén y Pasaporte»).
+async function andenScenarios(browser, setStep) {
+  setStep('anden: SALIDAS en la entrada');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { page, errors } = await openHome(ctx);
+  assert.equal(await page.textContent('#s-entrada .board .board-title'), 'SALIDAS');
+  assert.equal(await page.locator('#s-entrada .board button.board-row').count(), 2);
+  assert.match(await page.textContent('#s-entrada button.board-row#door-quiz'), /No sé qué área me va/);
+  assert.match(await page.textContent('#s-entrada button.board-row#door-goal'), /Ya sé qué quiero/);
+  for (const id of ['#door-quiz', '#door-goal']) {
+    const box = await page.locator(id).boundingBox();
+    assert.ok(box.height >= 44, id + ' mide ' + box.height);
+  }
+  const chips = await page.evaluate(() => Array.from(document.querySelectorAll('#s-entrada .line-strip li')).map((li) => ({ c: li.className, a: li.getAttribute('aria-label'), t: li.textContent })));
+  assert.equal(chips.length, 12);
+  chips.forEach((c, i) => {
+    assert.ok(c.c.split(' ').indexOf('l' + (i + 1)) !== -1, 'clase l' + (i + 1));
+    assert.match(c.a, new RegExp('^L' + (i + 1) + ' · .+'));
+    assert.equal(c.t, 'L' + (i + 1));
+  });
+  assert.equal(await page.locator('#ref-banner').count(), 0, 'sin ?ref no hay aviso');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.board-row').length && Array.from(document.querySelectorAll('.board-row')).every((r) => r.getAnimations().length === 0)), true, 'movimiento reducido: sin animaciones en el tablero');
+  await page.click('#door-goal');
+  await page.waitForSelector('#s-pick:not([hidden])');
+  await page.click('#s-pick .topnav button:has-text("← Volver")');
+  await page.waitForSelector('#s-entrada:not([hidden])');
+  await page.click('#door-quiz');
+  await page.waitForSelector('#s-quiz:not([hidden]) .opt');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  setStep('anden: ?ref=r-dat muestra el aviso, abre el cuestionario y no guarda nada');
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const r = await openHome(c2, { query: '?ref=r-dat' });
+  assert.equal((await r.page.textContent('#ref-banner')).trim(), 'Alguien salió Analítica e ingeniería de datos. ¿Y tú?');
+  assert.equal(await r.page.getAttribute('#ref-banner', 'role'), 'status');
+  assert.equal(await r.page.locator('.board #ref-banner').count(), 1);
+  const stored = await r.page.evaluate(() => JSON.stringify(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])));
+  assert.ok(!/ref/i.test(stored), 'nada de ref en localStorage: ' + stored);
+  await r.page.click('#ref-quiz');
+  await r.page.waitForSelector('#s-quiz:not([hidden]) .opt');
+  assert.equal(await r.page.locator('#ref-banner').count(), 0, 'el aviso se quita al navegar');
+  await r.page.click('#back');
+  await r.page.waitForSelector('#s-entrada:not([hidden])');
+  assert.equal(await r.page.locator('#ref-banner').count(), 0, 'no vuelve tras navegar');
+  assert.deepEqual(r.errors, []);
+  await c2.close();
+
+  setStep('anden: ?ref inválido no muestra aviso ni lanza errores');
+  for (const q of ['?ref=s-nada', '?ref=%3Cscript%3E']) {
+    const c3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const b = await openHome(c3, { query: q });
+    assert.equal(await b.page.locator('#ref-banner').count(), 0, q);
+    assert.deepEqual(b.errors, [], q);
+    await c3.close();
+  }
+
+  setStep('anden: con meta, el aviso sale en Hoy');
+  const c4 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const h = await openHome(c4, { local: JSON.stringify(goalOnly()), query: '?ref=s-sql' });
+  await h.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal((await h.page.textContent('#s-hoy #ref-banner')).trim(), 'Alguien selló SQL. ¿Y tú?');
+  assert.deepEqual(h.errors, []);
+  await c4.close();
+
+  setStep('anden: la página de vista previa s/sql redirige a /?ref=s-sql y muestra el aviso');
+  const cPv = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ROOT = path.resolve(__dirname, '..');
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
+  // Un origen http falso que sirve el repositorio como Vercel con cleanUrls: /s/sql -> s/sql.html y / -> index.html.
+  await cPv.route('http://local.test/**', (route) => {
+    let p = decodeURIComponent(new URL(route.request().url()).pathname);
+    if (p === '/') p = '/index.html';
+    let f = path.join(ROOT, p);
+    if (!path.extname(f) && fs.existsSync(f + '.html')) f += '.html';
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: 'no' });
+    return route.fulfill({ status: 200, contentType: MIME[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
+  });
+  const pv = await cPv.newPage();
+  const pvErrors = [];
+  pv.on('pageerror', (e) => pvErrors.push(e.message));
+  await setupRoutes(pv);
+  await pv.emulateMedia({ reducedMotion: 'reduce' });
+  await pv.goto('http://local.test/s/sql.html');
+  await pv.waitForURL('http://local.test/?ref=s-sql');
+  await pv.waitForSelector('#ref-banner');
+  assert.equal((await pv.textContent('#ref-banner')).trim(), 'Alguien selló SQL. ¿Y tú?');
+  assert.deepEqual(pvErrors, []);
+  const pv2 = await cPv.newPage();
+  await setupRoutes(pv2);
+  await pv2.goto('http://local.test/s/sql');
+  await pv2.waitForURL('http://local.test/?ref=s-sql');
+  await cPv.close();
+
+  setStep('anden: Hoy con PRÓXIMA SALIDA, Abordar, tren y sellos de la meta');
+  const c5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const g = await openHome(c5, { local: JSON.stringify(progressState()) });
+  await g.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await g.page.textContent('#s-hoy .board-title'), 'PRÓXIMA SALIDA');
+  const desc = await g.page.evaluate(() => describeSession(buildSession(state, todayYmd(), LINEAS, ESTACIONES), ESTACIONES));
+  assert.ok(desc.length > 0);
+  assert.equal(await g.page.textContent('#s-hoy .board .board-text'), desc);
+  assert.match(await g.page.textContent('#s-hoy .board .board-lead'), /^L\d+$/);
+  assert.equal(await g.page.locator('#s-hoy .board .board-tail').count(), 0, 'sin cola: el "N min" ya va en el texto');
+  assert.equal(await g.page.evaluate(() => getComputedStyle(document.querySelector('#s-hoy .mini-train')).animationName), 'none', 'movimiento reducido: el tren no se anima');
+  assert.equal(await g.page.locator('#s-hoy article.goal ul.goal-stamps').count(), 1, 'los sellos van dentro de la tarjeta');
+  assert.equal(await g.page.textContent('#goal-stamps-h'), 'Sellos de tu meta');
+  assert.equal(await g.page.getAttribute('#s-hoy ul.goal-stamps', 'aria-labelledby'), 'goal-stamps-h');
+  assert.equal((await g.page.textContent('#hoy-abordar')).trim(), 'Abordar');
+  assert.ok((await g.page.getAttribute('#hoy-abordar', 'class')).split(' ').indexOf('session-cta') !== -1);
+  assert.ok((await g.page.locator('#hoy-abordar').boundingBox()).height >= 44);
+  assert.equal(await g.page.locator('#s-hoy .mini-nodes .mini-train').count(), 1);
+  assert.equal(await g.page.getAttribute('#s-hoy .mini-train', 'aria-hidden'), 'true');
+  assert.equal(await g.page.locator('#s-hoy .node.now .mini-train').count(), 1, 'el tren va en la estación actual');
+  const st = await g.page.evaluate(() => {
+    const ln = lineById(state.goal), sp = stampsOf(state, LINEAS, ESTACIONES);
+    return ln.stations.filter((id) => ESTACIONES[id]).map((id) => (sp.stations[id] || 'none') + '|' + ESTACIONES[id].name);
+  });
+  const lis = await g.page.evaluate(() => Array.from(document.querySelectorAll('#s-hoy ul.goal-stamps li')).map((li) => li.className + '|' + (li.getAttribute('aria-label') || '') + li.querySelector('svg[role=img]').getAttribute('aria-label')));
+  assert.equal(lis.length, st.length);
+  st.forEach((x, i) => {
+    const [k, name] = x.split('|');
+    assert.equal(lis[i], k + '|' + name + ': ' + (k === 'ink' ? 'sello de tinta' : k === 'gold' ? 'sello dorado' : 'sin sello'));
+  });
+  assert.ok(lis.some((x) => x.indexOf('ink|') === 0), 'Git tiene sello de tinta');
+  assert.equal(await g.page.evaluate(noHScroll), true);
+  await g.page.click('#hoy-abordar');
+  await g.page.waitForSelector('#s-sesion:not([hidden])');
+  assert.deepEqual(g.errors, []);
+  await c5.close();
+
+  setStep('anden: Pasaporte desde Hoy y desde Yo');
+  const cp = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pp = await openHome(cp, { local: JSON.stringify(progressState()) });
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.ok((await pp.page.locator('#s-hoy #hoy-pasaporte').boundingBox()).height >= 44, 'Pasaporte en Hoy mide >= 44');
+  assert.equal((await pp.page.textContent('#s-hoy #hoy-pasaporte')).trim(), 'Pasaporte');
+  await pp.page.click('#tabbar [data-tab=yo]');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  assert.ok((await pp.page.locator('#s-yo #to-pasaporte').boundingBox()).height >= 44, 'Pasaporte en Yo mide >= 44');
+  await pp.page.click('#s-yo #to-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
+  assert.equal(await pp.page.getAttribute('#tabbar [data-tab=yo]', 'aria-current'), 'page');
+  assert.equal(await pp.page.textContent('#s-pasaporte h1'), 'Pasaporte');
+  assert.equal(await pp.page.locator('#s-pasaporte #pas-share').count(), 1);
+  assert.equal((await pp.page.textContent('#s-pasaporte #pas-share button')).trim(), 'Compartir pasaporte');
+  assert.ok((await pp.page.locator('#s-pasaporte #pas-share button').boundingBox()).height >= 44);
+  assert.equal(await pp.page.locator('#s-pasaporte svg[role=img]').count(), 38);
+  assert.equal(await pp.page.locator('#s-pasaporte .pas-lines li').count(), 12);
+  const pas = await pp.page.evaluate(() => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES), ln = lineById(state.goal);
+    const order = passportOrder(ln, ESTACIONES);
+    const nGoal = ln.stations.filter((id) => ESTACIONES[id]).length;
+    return {
+      nGoal, expect: order.map((id) => ESTACIONES[id].name + ': ' + (sp.stations[id] === 'gold' ? 'sello dorado' : sp.stations[id] === 'ink' ? 'sello de tinta' : 'sin sello')),
+      labels: Array.from(document.querySelectorAll('#s-pasaporte svg[role=img]')).map((v) => v.getAttribute('aria-label')),
+      k: Object.keys(sp.stations).length, counter: document.querySelector('#s-pasaporte .pas-count').textContent,
+      lineStamps: Object.keys(sp.lines).length, filled: document.querySelectorAll('#s-pasaporte .pas-lines li.stamped').length,
+      goalNames: ln.stations.filter((id) => ESTACIONES[id]).map((id) => ESTACIONES[id].name),
+    };
+  });
+  assert.deepEqual(pas.labels, pas.expect);
+  assert.deepEqual(pas.labels.slice(0, pas.nGoal).map((x) => x.split(': ')[0]), pas.goalNames, 'primero las estaciones de la meta, en orden');
+  assert.equal(pas.counter, pas.k + ' de 38 sellos');
+  assert.ok(pas.k > 0);
+  assert.equal(pas.filled, pas.lineStamps);
+  assert.equal(await pp.page.evaluate(noHScroll), true);
+  // Determinista: redibujar con el mismo estado da el mismo sello.
+  const one = () => pp.page.evaluate(() => document.querySelector('#s-pasaporte svg[role=img]').outerHTML);
+  const before = await one();
+  await pp.page.evaluate(() => renderPasaporte(true));
+  assert.equal(await one(), before);
+  assert.equal(await pp.page.evaluate(() => stampSvg('git', 'gold').outerHTML === stampSvg('git', 'gold').outerHTML), true);
+  // Una estación que ninguna línea cruza: un solo anillo neutro, sin anillos de color.
+  const rc = await pp.page.evaluate(() => {
+    const v = stampSvg('no-existe', 'ink');
+    const rings = Array.from(v.querySelectorAll('circle.s-ring'));
+    return { n: rings.length, colored: rings.filter((c) => /\bl\d+\b/.test(c.getAttribute('class'))).length, stroke: rings.length ? getComputedStyle(rings[0]).stroke : '', label: v.getAttribute('aria-label') };
+  });
+  assert.equal(rc.n, 1);
+  assert.equal(rc.colored, 0);
+  assert.equal(rc.label, 'no-existe: sello de tinta');
+  const inkColor = await pp.page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--ink)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+  const ringStroke = await pp.page.evaluate(() => { const h = document.createElement('div'); h.innerHTML = ''; const v = stampSvg('no-existe', 'ink'); document.body.append(v); const s = getComputedStyle(v.querySelector('.s-ring')).stroke; v.remove(); return s; });
+  assert.equal(ringStroke, inkColor, 'el anillo neutro usa --ink');
+  // Texto centrado dentro del sello: sin textPath, y a 40 px no hay texto.
+  assert.equal(await pp.page.locator('#s-pasaporte textPath').count(), 0);
+  assert.equal(await pp.page.evaluate(() => stampSvg('git', 'ink', { size: 40 }).querySelectorAll('text').length), 0);
+  const fit = await pp.page.evaluate(() => Object.keys(ESTACIONES).filter((id) => stampRings(id, LINEAS).length).every((id) => {
+    const v = stampSvg(id, 'gold'); document.body.append(v);
+    const t = v.querySelector('text').getBBox(), r = Math.max.apply(null, Array.from(v.querySelectorAll('.s-gold')).map((c) => +c.getAttribute('r')));
+    v.remove();
+    const cx = t.x + t.width / 2 - 50, cy = t.y + t.height / 2 - 50;
+    return Math.sqrt(Math.pow(Math.abs(cx) + t.width / 2, 2) + Math.pow(Math.abs(cy) + t.height / 2, 2)) <= r + 0.5;
+  }));
+  assert.equal(fit, true, 'el nombre cabe en el círculo interior de cada sello');
+  for (const lv of ['ink', 'gold', 'none']) assert.equal(await pp.page.evaluate((l) => stampSvg('git', l).getAttribute('role'), lv), 'img');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  await pp.page.click('#tabbar [data-tab=hoy]');
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  await pp.page.click('#s-hoy #hoy-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
+  assert.equal(await pp.page.getAttribute('#tabbar [data-tab=yo]', 'aria-current'), 'page', 'desde Hoy también marca la pestaña Yo');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await pp.page.locator('#s-pasaporte:not([hidden])').count(), 0);
+  await pp.page.click('#tabbar [data-tab=yo]');
+  await pp.page.click('#s-yo #to-pasaporte');
+  await pp.page.waitForSelector('#s-pasaporte:not([hidden])');
+  await pp.page.click('#s-pasaporte .topnav button');
+  await pp.page.waitForSelector('#s-yo:not([hidden])');
+  assert.deepEqual(pp.errors, []);
+  await cp.close();
+
+  setStep('anden: Hoy sin sesión no tiene tablero; con todo hecho el tren llegó');
+  const c6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const d = await openHome(c6, { local: JSON.stringify(allDoneState()) });
+  await d.page.waitForSelector('#s-hoy:not([hidden])');
+  assert.equal(await d.page.locator('#s-hoy .mini-train').count(), 0);
+  assert.equal(await d.page.locator('#s-hoy .mini-nodes .node:last-child.arrived').count(), 1);
+  assert.equal(await d.page.locator('#s-hoy .mini-nodes .node:last-child .mini-parked').count(), 1);
+  assert.equal(await d.page.locator('#s-hoy .board').count(), 0);
+  assert.equal(await d.page.locator('#hoy-abordar').count(), 0);
+  assert.equal(await d.page.locator('#s-hoy .uptodate h2').textContent(), 'Estás al día');
+  assert.equal(await d.page.locator('#s-hoy .goal-stamps li.gold').count() > 0, true);
+  assert.deepEqual(d.errors, []);
+  await c6.close();
+
+  setStep('anden: Elegir meta como lista de salidas');
+  const c7 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pk = await openHome(c7, { local: JSON.stringify(progressState()) });
+  await pk.page.waitForSelector('#s-hoy:not([hidden])');
+  await pk.page.evaluate(() => renderPick());
+  await pk.page.waitForSelector('#s-pick .line-card');
+  const cards = await pk.page.evaluate(() => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES);
+    return Array.from(document.querySelectorAll('#s-pick button.line-card')).map((c) => {
+      const dots = c.querySelector('.lc-dots');
+      const line = LINEAS.filter((l) => c.querySelector('.lbadge').textContent === 'L' + l.n)[0];
+      const ids = line.stations.filter((id) => ESTACIONES[id]);
+      const k = ids.filter((id) => sp.stations[id]).length;
+      return { dots: !!dots, n: dots ? dots.querySelectorAll('.dot').length : -1, want: ids.length,
+        ink: dots ? dots.querySelectorAll('.dot.ink').length : -1, gold: dots ? dots.querySelectorAll('.dot.gold').length : -1,
+        wantInk: ids.filter((id) => sp.stations[id] === 'ink').length, wantGold: ids.filter((id) => sp.stations[id] === 'gold').length,
+        aria: dots && dots.getAttribute('aria-label'), label: k + ' de ' + ids.length + ' estaciones con sello',
+        txt: c.textContent, title: line.title, company: line.company, level: line.level };
+    });
+  });
+  assert.equal(cards.length, 12);
+  cards.forEach((c) => {
+    assert.ok(c.dots);
+    assert.equal(c.n, c.want);
+    assert.equal(c.ink, c.wantInk);
+    assert.equal(c.gold, c.wantGold);
+    assert.equal(c.aria, c.label);
+    assert.ok(c.txt.indexOf(c.title) !== -1 && c.txt.indexOf(c.company) !== -1 && c.txt.indexOf(c.level) !== -1);
+  });
+  assert.ok(cards.some((c) => c.ink > 0), 'alguna línea con sello');
+  assert.equal(await pk.page.evaluate(noHScroll), true);
+  assert.deepEqual(pk.errors, []);
+  await c7.close();
+
+  // --- Tarea 5: «Llegaste a…» al cerrar la sesión y al pasar el atajo ---
+  // Estado con Git visitada y una estación (la que elige el tablero) a una respuesta de quedar visitada.
+  const stampNearState = () => {
+    const st = progressState();
+    // Toda la línea meta vista salvo SQL, que le falta el último ítem (sql.5). Dos repasos vencen hoy, así que
+    // sql.5 (la respuesta que da el sello) llega después de ellos.
+    ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => {
+      for (let n = 0; n < 6; n++) if (id + '.' + n !== 'sql.5') st.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 };
+    });
+    st.items['git.0'].due = todayYmd();
+    st.items['datos.0'].due = todayYmd();
+    return st;
+  };
+  // beforeItem(item): se llama justo antes de responder la tarjeta de ese ítem.
+  const runToEnd = async (page, beforeItem, atItem) => {
+    while (!(await page.locator('#s-sesion .session-end').count())) {
+      await page.waitForSelector('#s-sesion .ses-card');
+      if (beforeItem && (await page.getAttribute('#s-sesion .ses-card', 'data-item')) === atItem) { await beforeItem(); beforeItem = null; }
+      await answerCard(page, true);
+      await nextCard(page);
+    }
+  };
+
+  setStep('anden: sesión que visita una estación nueva dice «Llegaste a…» con sello de tinta');
+  for (const motion of [false, true]) {
+    const cs = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const S = await openHome(cs, { motion, local: JSON.stringify(stampNearState()) });
+    await S.page.waitForSelector('#s-hoy:not([hidden])');
+    await S.page.click('#hoy-abordar');
+    await S.page.waitForSelector('#s-sesion .ses-card');
+    // Sincronización a media sesión, justo antes de la respuesta que da el sello (sql.5): llega progreso de la nube que visita otra estación; no se cuenta aquí.
+    await runToEnd(S.page, async () => {
+      await S.page.evaluate(() => {
+        const items = {};
+        for (let n = 0; n < 6; n++) items['redes.' + n] = { b: 1, due: '2099-01-01', t: 1 };
+        commit(mergeState(state, { v: 2, goal: null, goalT: 0, items, days: {} }));
+      });
+    }, 'sql.5');
+    const names = await S.page.evaluate(() => ({ sql: ESTACIONES.sql.name, redes: ESTACIONES.redes.name }));
+    assert.equal((await S.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + names.sql);
+    assert.equal(await S.page.locator('#s-sesion .stamp-new').count(), 1);
+    assert.equal(await S.page.getAttribute('#s-sesion .stamp-new svg[role=img]', 'aria-label'), names.sql + ': sello de tinta');
+    assert.ok(!(await S.page.textContent('#s-sesion')).includes(names.redes), 'la estación de la nube no aparece');
+    assert.equal((await S.page.textContent('#s-sesion .chip.stamp-line.l1')).trim(), 'L1 completa', 'la línea meta quedó completa');
+    assert.equal(await S.page.locator('#s-sesion #ses-stamp-share').count(), 1);
+    assert.equal((await S.page.textContent('#s-sesion #ses-stamp-share button')).trim(), 'Compartir sello');
+    const anims = await S.page.evaluate(async () => {
+      const as = document.querySelector('#s-sesion .stamp-new svg').getAnimations().filter((a) => a.animationName === 'stamp-in');
+      await Promise.all(as.map((a) => a.finished));
+      return as.map((a) => a.playState);
+    });
+    if (motion) assert.deepEqual(anims, ['finished'], 'stamp-in terminó');
+    else assert.deepEqual(anims, [], 'movimiento reducido: sin stamp-in');
+    assert.equal(await S.page.evaluate(noHScroll), true);
+    if (SHOTS && motion === false) await S.page.screenshot({ path: path.join(SHOTS, 'anden-cierre-sello.png'), fullPage: true, animations: 'disabled' });
+    assert.deepEqual(S.errors, []);
+    await cs.close();
+  }
+
+  setStep('anden: sesión sin estación nueva conserva «Sesión terminada»');
+  const cn = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const N = await openHome(cn, { local: JSON.stringify(progressState()) });
+  await N.page.waitForSelector('#s-hoy:not([hidden])');
+  await N.page.evaluate(() => startSession({ ahead: true }));
+  await N.page.waitForSelector('#s-sesion .ses-card');
+  await N.page.evaluate(() => { sesRun.queue = sesRun.queue.slice(0, 1); });
+  await finishAllRight(N.page);
+  assert.equal((await N.page.textContent('#s-sesion h2')).trim(), 'Sesión terminada');
+  assert.equal(await N.page.locator('#s-sesion .stamp-new').count(), 0);
+  assert.equal(await N.page.locator('#s-sesion #ses-stamp-share').count(), 0);
+  assert.deepEqual(N.errors, []);
+  await cn.close();
+
+  setStep('anden: solo mejora a oro de una estación ya vista dice «Sello dorado en…»');
+  const cg = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const gs = progressState();
+  for (let n = 0; n < 5; n++) gs.items['git.' + n] = { b: 4, due: addDays(todayYmd(), 9), t: 1 };
+  gs.items['git.5'] = { b: 3, due: todayYmd(), t: 1 };
+  const G = await openHome(cg, { local: JSON.stringify(gs) });
+  await G.page.waitForSelector('#s-hoy:not([hidden])');
+  await G.page.click('#hoy-abordar');
+  await G.page.waitForSelector('#s-sesion .ses-card');
+  await runToEnd(G.page);
+  const gname = await G.page.evaluate(() => ESTACIONES.git.name);
+  assert.equal((await G.page.textContent('#s-sesion h2')).trim(), 'Sello dorado en ' + gname);
+  assert.equal(await G.page.getAttribute('#s-sesion .stamp-new svg[role=img]', 'aria-label'), gname + ': sello dorado');
+  assert.ok(!(await G.page.textContent('#s-sesion h2')).includes('Llegaste'));
+  assert.deepEqual(G.errors, []);
+  await cg.close();
+
+  setStep('anden: más de 3 sellos en una sesión muestran 3 y «y k más» (sesEnd con r.stamps sembrado)');
+  const c4s = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const M = await openHome(c4s, { local: JSON.stringify(progressState()) });
+  await M.page.waitForSelector('#s-hoy:not([hidden])');
+  await M.page.click('#hoy-abordar');
+  await M.page.waitForSelector('#s-sesion .ses-card');
+  // Una sesión real no gana 4 estaciones con 5 tarjetas: se siembra r.stamps y se dibuja el cierre.
+  await M.page.evaluate(() => {
+    sesRun.stamps = ['git', 'datos', 'sql', 'apis', 'redes'].map((id) => ({ kind: 'station', id, level: 'ink', first: true }));
+    sesEnd();
+  });
+  assert.equal(await M.page.locator('#s-sesion .stamp-new').count(), 3);
+  assert.equal((await M.page.textContent('#s-sesion .stamps-more')).trim(), 'y 2 más');
+  const redesName = await M.page.evaluate(() => ESTACIONES.redes.name);
+  assert.equal((await M.page.textContent('#s-sesion h2')).trim(), 'Llegaste a ' + redesName);
+  const drawnM = await M.page.$$eval('#s-sesion .stamp-new svg[role=img]', (ns) => ns.map((n) => n.getAttribute('aria-label')));
+  assert.ok(drawnM[0].indexOf(redesName + ':') === 0, 'la estación del encabezado va primero entre los sellos dibujados: ' + drawnM.join(' | '));
+  assert.deepEqual(M.errors, []);
+  await c4s.close();
+
+  setStep('anden: un cierre con solo un sello de línea no deja un espacio vacío para compartir');
+  const c1l = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const L1 = await openHome(c1l, { local: JSON.stringify(progressState()) });
+  await L1.page.waitForSelector('#s-hoy:not([hidden])');
+  await L1.page.click('#hoy-abordar');
+  await L1.page.waitForSelector('#s-sesion .ses-card');
+  await L1.page.evaluate(() => { sesRun.stamps = [{ kind: 'line', id: state.goal, level: 'ink', first: true }]; sesEnd(); });
+  assert.equal(await L1.page.locator('#s-sesion .stamp-line').count(), 1);
+  assert.equal(await L1.page.locator('#s-sesion #ses-stamp-share').count(), 0, 'sin sello de estación no hay espacio para compartir');
+  assert.equal((await L1.page.textContent('#s-sesion h2')).trim(), 'Sesión terminada');
+  assert.deepEqual(L1.errors, []);
+  await c1l.close();
+
+  setStep('anden: el atajo aprobado en una estación sin ver da sello; fallado, no');
+  for (const pass of [true, false]) {
+    const ca = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const A = await openHome(ca, { local: JSON.stringify(progressState()) });
+    await A.page.waitForSelector('#s-hoy:not([hidden])');
+    await A.page.evaluate(() => openEstacion('redes', { screen: 'mapa' }));
+    await A.page.waitForSelector('#s-estacion .shortcut');
+    await shortcutAnswer(A.page, 'redes', pass ? [true, true] : [true, false]);
+    await A.page.click('#s-estacion .shortcut button.check');
+    await A.page.waitForSelector('#s-estacion .shortcut-result');
+    if (pass) {
+      const nm = await A.page.evaluate(() => ESTACIONES.redes.name);
+      assert.equal(await A.page.getAttribute('#s-estacion .stamp-new svg[role=img]', 'aria-label'), nm + ': sello de tinta');
+      assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 1);
+      assert.equal((await A.page.textContent('#s-estacion #short-stamp-share button')).trim(), 'Compartir sello');
+    } else {
+      assert.equal(await A.page.locator('#s-estacion .stamp-new').count(), 0);
+      assert.equal(await A.page.locator('#s-estacion #short-stamp-share').count(), 0);
+    }
+    assert.deepEqual(A.errors, []);
+    await ca.close();
+  }
+
+  // --- Tarea 6: imágenes para compartir ---
+  // Stubs de navigator.share antes de cargar: 'ok' (registra y resuelve), 'abort' (AbortError) o 'none' (sin share).
+  const shareStub = (mode) => `(() => {
+    window.__shares = [];
+    window.__inTask = false;
+    document.addEventListener('click', () => { window.__inTask = true; setTimeout(() => { window.__inTask = false; }, 0); }, true);
+    if (${JSON.stringify(mode)} === 'none') {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+      Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
+      return;
+    }
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => {
+      const f = d.files && d.files[0];
+      const sync = window.__inTask, active = !!(navigator.userActivation && navigator.userActivation.isActive);
+      const bmp = f ? await createImageBitmap(f) : null;
+      window.__shares.push({ n: d.files ? d.files.length : 0, type: f && f.type, name: f && f.name, url: d.url, w: bmp && bmp.width, h: bmp && bmp.height, sync, active });
+      if (${JSON.stringify(mode)} === 'abort') throw new DOMException('cancelado', 'AbortError');
+    } });
+  })();`;
+  const resultArea = (page) => page.evaluate(() => scoreAnswers([0, 0, 0, 0, 0, 0, 0, 0], 3)[0].key);
+
+  setStep('anden: Compartir resultado con navigator.share manda un PNG de 1080×1920 y el enlace r/<área>');
+  const cx1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx1.addInitScript(shareStub('ok'));
+  const X1 = await openHome(cx1, { quiz: QUIZ_OK });
+  await X1.page.waitForSelector('#s-result:not([hidden])');
+  const area1 = await resultArea(X1.page);
+  const shBtn = X1.page.locator('#s-result button:has-text("Compartir resultado")');
+  assert.equal(await shBtn.count(), 1);
+  assert.ok((await shBtn.boundingBox()).height >= 44);
+  await X1.page.waitForSelector('#s-result .share-btn[data-ready]');
+  await shBtn.click();
+  await X1.page.waitForFunction(() => window.__shares.length > 0);
+  const sh1 = await X1.page.evaluate(() => ({ shares: window.__shares, site: SITE_URL }));
+  assert.equal(sh1.shares.length, 1);
+  assert.deepEqual(sh1.shares[0], { n: 1, type: 'image/png', name: 'mapa-result-' + area1 + '.png', url: sh1.site + '/r/' + area1, w: 1080, h: 1920, sync: true, active: true }, 'con la imagen lista, share se llama en el mismo turno del clic y con activación');
+  assert.equal(await X1.page.textContent('#s-result .share-status'), '', 'compartir con la hoja del sistema no escribe estado');
+  assert.deepEqual(X1.errors, []);
+  await cx1.close();
+
+  setStep('anden: sin navigator.share se descarga el PNG y se avisa');
+  const cx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  await cx2.addInitScript(shareStub('none'));
+  const X2 = await openHome(cx2, { quiz: QUIZ_OK });
+  await X2.page.waitForSelector('#s-result:not([hidden])');
+  const area2 = await resultArea(X2.page);
+  const [dl] = await Promise.all([X2.page.waitForEvent('download'), X2.page.click('#s-result button:has-text("Compartir resultado")')]);
+  assert.equal(dl.suggestedFilename(), 'mapa-result-' + area2 + '.png');
+  await X2.page.waitForFunction(() => document.querySelector('#s-result .share-status').textContent !== '');
+  assert.equal(await X2.page.textContent('#s-result .share-status'), 'Imagen descargada y enlace copiado.');
+  assert.equal(await X2.page.evaluate(() => navigator.clipboard.readText()), (await X2.page.evaluate(() => SITE_URL)) + '/r/' + area2, 'el enlace sí quedó copiado');
+  assert.equal(await X2.page.getAttribute('#s-result .share-status', 'aria-live'), 'polite');
+  assert.deepEqual(X2.errors, []);
+  await cx2.close();
+
+  setStep('anden: si copiar el enlace falla, se avisa solo la descarga y se muestra el enlace para copiarlo a mano');
+  for (const how of ['reject', 'none']) {
+    const cx2b = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    await cx2b.addInitScript(shareStub('none'));
+    await cx2b.addInitScript((h) => {
+      if (h === 'none') Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      else navigator.clipboard.writeText = () => Promise.reject(new DOMException('sin activación', 'NotAllowedError'));
+    }, how);
+    const X2b = await openHome(cx2b, { quiz: QUIZ_OK });
+    await X2b.page.waitForSelector('#s-result:not([hidden])');
+    const area2b = await resultArea(X2b.page);
+    await Promise.all([X2b.page.waitForEvent('download'), X2b.page.click('#s-result button:has-text("Compartir resultado")')]);
+    await X2b.page.waitForFunction(() => document.querySelector('#s-result .share-status').textContent !== '');
+    const url2b = (await X2b.page.evaluate(() => SITE_URL)) + '/r/' + area2b;
+    assert.equal(await X2b.page.textContent('#s-result .share-status'), 'Imagen descargada. Copia el enlace: ' + url2b, how);
+    assert.equal(await X2b.page.textContent('#s-result .share-status .share-url'), url2b, how);
+    assert.ok(!(await X2b.page.textContent('#s-result .share-status')).includes('copiado'), how);
+    assert.equal(await X2b.page.evaluate(noHScroll), true, how);
+    assert.deepEqual(X2b.errors, [], how);
+    await cx2b.close();
+  }
+
+  setStep('anden: cancelar la hoja de compartir (AbortError) no descarga ni escribe estado');
+  const cx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  await cx3.addInitScript(shareStub('abort'));
+  const X3 = await openHome(cx3, { quiz: QUIZ_OK });
+  await X3.page.waitForSelector('#s-result:not([hidden])');
+  let downloads = 0;
+  X3.page.on('download', () => { downloads++; });
+  await X3.page.click('#s-result button:has-text("Compartir resultado")');
+  await X3.page.waitForFunction(() => window.__shares.length === 1);
+  await X3.page.waitForFunction(() => !document.querySelector('#s-result .share-btn').disabled);
+  assert.equal(downloads, 0);
+  assert.equal(await X3.page.textContent('#s-result .share-status'), '');
+  assert.deepEqual(X3.errors, []);
+  await cx3.close();
+
+  setStep('anden: Compartir línea solo en la meta, y Compartir pasaporte comparte la tarjeta del pasaporte');
+  const cx4 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx4.addInitScript(shareStub('ok'));
+  const X4 = await openHome(cx4, { local: JSON.stringify(progressState()) });
+  await X4.page.waitForSelector('#s-hoy:not([hidden])');
+  await X4.page.evaluate(() => openLinea('edar-dev-jr', false, 'mapa'));
+  await X4.page.waitForSelector('#s-linea:not([hidden])');
+  assert.equal((await X4.page.textContent('#s-linea button:has-text("Compartir línea")')).trim(), 'Compartir línea');
+  await X4.page.waitForSelector('#s-linea .share-btn[data-ready]');
+  await X4.page.click('#s-linea button:has-text("Compartir línea")');
+  await X4.page.waitForFunction(() => window.__shares.length === 1);
+  const shl = await X4.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
+  assert.deepEqual(shl.s, { n: 1, type: 'image/png', name: 'mapa-line-edar-dev-jr.png', url: shl.site + '/l/edar-dev-jr', w: 1080, h: 1920, sync: true, active: true });
+  await X4.page.evaluate(() => openLinea(LINEAS.filter((l) => l.id !== state.goal)[0].id, false, 'mapa'));
+  assert.equal(await X4.page.locator('#s-linea button:has-text("Compartir línea")').count(), 0, 'una línea que no es la meta no se comparte');
+  await X4.page.evaluate(() => renderPasaporte(false, 'yo'));
+  await X4.page.waitForSelector('#s-pasaporte:not([hidden])');
+  await X4.page.click('#pas-share button');
+  await X4.page.waitForFunction(() => window.__shares.length === 2);
+  const shp = await X4.page.evaluate(() => ({ s: window.__shares[1], site: SITE_URL, lines: LINEAS.map((l) => l.id), stamped: Object.keys(stampsOf(state, LINEAS, ESTACIONES).lines) }));
+  assert.equal(shp.s.type, 'image/png');
+  assert.equal(shp.s.w, 1080);
+  assert.equal(shp.s.name, shp.stamped.length ? 'mapa-passport-' + shp.stamped[0] + '.png' : 'mapa-pasaporte.png', 'nombre del archivo del pasaporte');
+  assert.ok(shp.s.url.indexOf(shp.site) === 0);
+  assert.equal(shp.s.url, shp.stamped.length ? shp.site + '/l/' + shp.stamped[0] : shp.site, 'ref del pasaporte');
+  assert.deepEqual(X4.errors, []);
+  await cx4.close();
+
+  setStep('anden: el sello compartido es el del encabezado «Llegaste a…»');
+  const cx5 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx5.addInitScript(shareStub('ok'));
+  const X5 = await openHome(cx5, { local: JSON.stringify(stampNearState()) });
+  await X5.page.waitForSelector('#s-hoy:not([hidden])');
+  await X5.page.click('#hoy-abordar');
+  await X5.page.waitForSelector('#s-sesion .ses-card');
+  await runToEnd(X5.page, null, null);
+  await X5.page.waitForSelector('#ses-stamp-share .share-btn[data-ready]');
+  await X5.page.click('#ses-stamp-share button');
+  await X5.page.waitForFunction(() => window.__shares.length === 1);
+  const sh5 = await X5.page.evaluate(() => ({ s: window.__shares[0], site: SITE_URL }));
+  assert.deepEqual(sh5.s, { n: 1, type: 'image/png', name: 'mapa-stamp-sql.png', url: sh5.site + '/s/sql', w: 1080, h: 1920, sync: true, active: true });
+  assert.deepEqual(X5.errors, []);
+  await cx5.close();
+
+  setStep('anden: las tarjetas no dibujan correo, nombre ni fecha (sesión iniciada)');
+  const cx6 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await cx6.addInitScript(() => {
+    window.__texts = [];
+    const orig = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (t) { window.__texts.push(String(t)); return orig.apply(this, arguments); };
+  });
+  const X6 = await openHome(cx6, { session: true, local: JSON.stringify(progressState()), quiz: QUIZ_OK });
+  await X6.page.waitForFunction(() => typeof drawCard === 'function' && !!session);
+  const drawn = await X6.page.evaluate(() => {
+    const lines = LINEAS.slice(0, 3).map((l) => l.id);
+    const cards = [{ type: 'passport', count: 3, total: 38, lines }, { type: 'result', area: 'dat', line: lines[0] },
+      { type: 'stamp', station: 'git', level: 'gold' }, { type: 'line', line: lines[0], pct: 40 }];
+    const out = [];
+    cards.forEach((c) => [[1080, 1920], [1200, 630]].forEach((d) => { const cv = drawCard(c, d[0], d[1]); out.push(cv.width + 'x' + cv.height); }));
+    return { sizes: out, email: session.user.email, texts: window.__texts.slice() };
+  });
+  assert.deepEqual(drawn.sizes, ['1080x1920', '1200x630', '1080x1920', '1200x630', '1080x1920', '1200x630', '1080x1920', '1200x630']);
+  assert.ok(drawn.email.indexOf('@') > 0, 'hay una sesión con correo');
+  assert.ok(drawn.texts.length > 40);
+  drawn.texts.forEach((t) => {
+    assert.ok(t.indexOf('@') === -1 && t.indexOf(drawn.email) === -1, 'sin correo en: ' + t);
+    assert.ok(!/\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}/.test(t), 'sin fecha en: ' + t);
+  });
+  assert.ok(drawn.texts.indexOf('mapa-de-areas.vercel.app') !== -1, 'el pie lleva el sitio sin https://');
+  const noPctTexts = await X6.page.evaluate(() => {
+    window.__texts.length = 0;
+    drawCard({ type: 'line', line: 'edar-dev-jr', pct: 57, noPct: true }, 1200, 630);
+    return window.__texts.slice();
+  });
+  assert.ok(noPctTexts.length > 0, 'la tarjeta sin porcentaje dibuja texto');
+  noPctTexts.forEach((t) => assert.ok(t.indexOf('%') === -1, 'sin % en la vista previa: ' + t));
+  assert.deepEqual(X6.errors, []);
+  await cx6.close();
+
+  setStep('anden: ref del pasaporte (primera línea sellada, área del cuestionario o solo el sitio) y área sin línea');
+  const passportUrl = (page) => page.evaluate(async () => {
+    const sp = stampsOf(state, LINEAS, ESTACIONES);
+    const lines = LINEAS.filter((l) => sp.lines[l.id]).map((l) => l.id);
+    const prep = await prepareCard({ type: 'passport', count: Object.keys(sp.stations).length, total: 38, lines });
+    return { url: prep.url, first: Object.keys(sp.lines)[0] || null, site: SITE_URL, n: lines.length };
+  });
+  const lineDone = progressState();
+  ['git', 'datos', 'sql', 'apis', 'pruebas-auto'].forEach((id) => { for (let n = 0; n < 6; n++) lineDone.items[id + '.' + n] = { b: 1, due: addDays(todayYmd(), 3), t: 1 }; });
+  const cp1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P1 = await openHome(cp1, { local: JSON.stringify(lineDone), quiz: QUIZ_OK });
+  await P1.page.waitForSelector('#s-hoy:not([hidden])');
+  const u1 = await passportUrl(P1.page);
+  assert.ok(u1.n >= 1 && u1.first, 'la línea meta quedó sellada');
+  assert.equal(u1.url, u1.site + '/l/' + u1.first);
+  // Área sin línea: el enlace es el del sitio (no hay página r/inv).
+  const inv = await P1.page.evaluate(async () => ({ ref: cardRef({ type: 'result', area: 'inv' }), prep: await prepareCard({ type: 'result', area: 'inv' }), site: SITE_URL, withLine: cardRef({ type: 'result', area: 'dat' }) }));
+  assert.equal(inv.ref, null);
+  assert.equal(inv.prep.url, inv.site);
+  assert.equal(inv.prep.name, 'mapa-result-inv.png');
+  assert.deepEqual(inv.withLine, { kind: 'r', id: 'dat' });
+  assert.deepEqual(P1.errors, []);
+  await cp1.close();
+  const cp2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P2 = await openHome(cp2, { local: JSON.stringify(progressState()), quiz: QUIZ_OK });
+  await P2.page.waitForSelector('#s-hoy:not([hidden])');
+  const u2 = await passportUrl(P2.page), a2 = await resultArea(P2.page);
+  assert.equal(u2.n, 0, 'sin línea sellada');
+  assert.equal(u2.url, u2.site + '/r/' + a2);
+  await cp2.close();
+  const cp3 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const P3 = await openHome(cp3);
+  await P3.page.waitForSelector('#s-entrada:not([hidden])');
+  const u3 = await passportUrl(P3.page);
+  assert.equal(u3.url, u3.site, 'sin sellos ni cuestionario, solo el sitio');
+  assert.deepEqual(P3.errors, []);
+  await cp3.close();
+}
+
 // Entrada con dos puertas, pestaña Descubre, títulos de página y transiciones entre pantallas (Tarea 3).
 const QUIZ_OK = JSON.stringify({ v: 3, t: 1762905600000, answers: [0, 0, 0, 0, 0, 0, 0, 0] });
 async function entradaScenarios(browser, setStep) {
@@ -2581,11 +3228,12 @@ async function main() {
     if (process.env.E2E_ONLY === 'cdn') { await cdnScenarios(browser, (t) => { step = t; }); console.log('e2e (solo cdn): OK'); return; }
     if (process.env.E2E_ONLY === 'shared') { await sharedStateScenarios(browser, (t) => { step = t; }); console.log('e2e (solo shared): OK'); return; }
     if (process.env.E2E_ONLY === 'entrada') { await entradaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo entrada): OK'); return; }
+    if (process.env.E2E_ONLY === 'anden') { await andenScenarios(browser, (t) => { step = t; }); console.log('e2e (solo anden): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
-      for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
+      for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
       for (const vp of MAPA_VIEWPORTS) for (const cs of ['light', 'dark']) { step = 'revisión visual del Mapa ' + vp.width + '×' + vp.height + ', tema ' + cs; await mapaVisual(browser, vp, cs); }
       console.log('e2e (solo visual): OK'); return;
     }
@@ -2618,7 +3266,7 @@ async function main() {
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#s-hoy h1')).outlineStyle), 'none', 'el título enfocado no dibuja aro');
     assert.match(await page.textContent('#s-hoy'), /0%/);
     assert.match(await page.textContent('#s-hoy'), /te faltan 5 estaciones/);
-    assert.match(await page.textContent('#s-hoy .session-cta'), /5 min · 5 pasos nuevos de Git y más/);
+    assert.match(await page.textContent('#s-hoy .board-text'), /5 min · 5 pasos nuevos de Git y más/);
     assert.equal(await page.isVisible('#tabbar'), true);
     assert.equal(await page.getAttribute('#tabbar [data-tab=hoy]', 'aria-current'), 'page');
     assert.equal(await page.locator('#s-hoy .week li').count(), 7);
@@ -2780,7 +3428,7 @@ async function main() {
     await page.clock.setFixedTime(new Date('2026-11-11T10:00:00'));
     await page.reload();
     await page.waitForSelector('#s-hoy:not([hidden])');
-    assert.match(await page.textContent('#s-hoy .session-cta'), /repaso/);
+    assert.match(await page.textContent('#s-hoy .board-text'), /repaso/);
     await page.click('#s-hoy .session-cta');
     await page.waitForSelector('#s-sesion .ses-card.question');
     const day2 = await finishAllRight(page);
@@ -3072,6 +3720,8 @@ async function main() {
     await ctxB.close();
 
     await entradaScenarios(browser, (t) => { step = t; });
+
+    await andenScenarios(browser, (t) => { step = t; });
 
     await descubreScenarios(browser, (t) => { step = t; });
 

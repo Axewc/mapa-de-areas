@@ -173,6 +173,9 @@ function renderYo(keep) {
     line ? el('p', { class: 'goal-line' }, lineBadge(line), el('b', { text: line.title }), el('span', { class: 'small', text: line.company + ' · ' + pctOf(line) + '% listo' }))
       : el('p', { text: 'Aún no eliges una meta.' }),
     el('div', null, change)));
+  var pas = el('button', { class: 'btn ghost', id: 'to-pasaporte', type: 'button', text: 'Pasaporte' });
+  pas.addEventListener('click', function () { renderPasaporte(false, 'yo'); });
+  root.append(el('div', { class: 'pas-entry' }, pas));
 
   root.append(accountCard());
 

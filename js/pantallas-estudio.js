@@ -22,6 +22,18 @@ function hubHead(right) {
   return el('div', { class: 'hub-head' }, el('p', { class: 'brand', text: 'Mapa de áreas' }), right || null);
 }
 
+// Un punto por estación con su sello: tinta, dorado o vacío. Un solo nombre accesible para el grupo.
+function stampDots(line, sp) {
+  var ids = line.stations.filter(function (id) { return !!ESTACIONES[id]; });
+  var k = 0;
+  var dots = ids.map(function (id) {
+    var kind = sp.stations[id];
+    if (kind) k++;
+    return el('span', { class: 'dot' + (kind ? ' ' + kind : '') });
+  });
+  return el.apply(null, ['span', { class: 'lc-dots', role: 'img', 'aria-label': k + ' de ' + ids.length + ' estaciones con sello' }].concat(dots));
+}
+
 // ---------- Elegir meta ----------
 function renderPick(keep) {
   var root = screens.pick;
@@ -43,6 +55,7 @@ function renderPick(keep) {
   ));
   if (hasGoal) root.append(el('p', { class: 'small', text: 'Lo que ya estudiaste se conserva: las habilidades compartidas cuentan para todas las líneas.' }));
 
+  var sp = stampsOf(state, LINEAS, ESTACIONES);
   var groups = [
     ['Para empezar', 'Piden poca o ninguna experiencia.', LINEAS.filter(function (l) { return l.level === 'Para empezar'; })],
     ['Para más adelante', 'Piden experiencia: sirven como mapa de lo que hay que aprender.', LINEAS.filter(function (l) { return l.level !== 'Para empezar'; })]
@@ -58,6 +71,7 @@ function renderPick(keep) {
           el('span', { class: 'lvl' + (line.level === 'Para empezar' ? ' start' : ''), text: line.level }),
           mine ? el('span', { class: 'lvl mine', text: 'Tu meta actual' }) : null),
         el('span', { class: 'lc-title', text: line.title }),
+        stampDots(line, sp),
         el('span', { class: 'lc-meta', text: line.company + ' · ' + plural(line.stations.length, 'estación', 'estaciones') + (pct > 0 ? ' · ' + pct + '% listo' : '') })
       );
       if (mine) card.setAttribute('aria-current', 'true');
@@ -144,7 +158,11 @@ function miniLine(line) {
     var visited = isVisited(state, st);
     var started = !visited && stationProgress(state, st) > 0;
     var prevVisited = i > 0 && isVisited(state, ESTACIONES[ids[i - 1]]);
-    nodes.append(el('span', { class: 'node' + (visited ? ' done' : '') + (started ? ' started' : '') + (i === curIdx ? ' now' : '') + (prevVisited ? ' reach' : '') }, el('i')));
+    // El tren (decorativo) va sobre la estación actual; si ya no hay actual, queda estacionado en la última.
+    var rig = i === curIdx ? 'mini-train' : curIdx === -1 && i === n - 1 ? 'mini-parked' : null;
+    nodes.append(el('span', { class: 'node' + (visited ? ' done' : '') + (started ? ' started' : '') + (i === curIdx ? ' now' : '') + (curIdx === -1 && i === n - 1 ? ' arrived' : '') + (prevVisited ? ' reach' : '') },
+      el('i'),
+      rig ? el('span', { class: rig, 'aria-hidden': 'true' }, el('span', { class: 'cab' }), el('span', { class: 'car' }), el('span', { class: 'car' })) : null));
     said.push(st.name + (i === curIdx ? ' (vas aquí)' : visited ? ' (visitada)' : ''));
     if (named[i]) {
       var edge = i === 0 ? ' start' : i === n - 1 ? ' end' : '';
@@ -155,6 +173,20 @@ function miniLine(line) {
     }
   });
   return el('div', { class: 'mini ' + line.color, role: 'img', 'aria-label': 'Estaciones de la línea: ' + said.join(', ') }, nodes, labels);
+}
+
+// Sellos de las estaciones de la meta: markup sin dibujo todavía (el SVG llega después). Un li por estación.
+function goalStamps(line) {
+  var sp = stampsOf(state, LINEAS, ESTACIONES);
+  var ul = el('ul', { class: 'goal-stamps', 'aria-labelledby': 'goal-stamps-h' });
+  line.stations.forEach(function (id) {
+    if (!ESTACIONES[id]) return;
+    var kind = sp.stations[id] || 'none';
+    ul.append(el('li', { class: kind }, stampSvg(id, kind, { size: 40, scope: 'hoy' })));
+  });
+  var pas = el('button', { class: 'btn ghost pas-link', id: 'hoy-pasaporte', type: 'button', text: 'Pasaporte' });
+  pas.addEventListener('click', function () { renderPasaporte(false, 'hoy'); });
+  return el('div', null, el('div', { class: 'goal-stamps-row' }, el('p', { class: 'mono goal-stamps-h', id: 'goal-stamps-h', text: 'Sellos de tu meta' }), pas), ul);
 }
 
 function renderHoy(keep) {
@@ -184,15 +216,17 @@ function renderHoy(keep) {
         left ? 'te ' + (left === 1 ? 'falta 1 estación' : 'faltan ' + left + ' estaciones') : 'ya visitaste todas las estaciones')
     ),
     bar,
-    miniLine(line)
+    miniLine(line),
+    goalStamps(line)
   ));
 
   // Sesión de hoy o «Estás al día»
   var cards = buildSession(state, today, LINEAS, ESTACIONES);
   if (cards.length) {
-    var cta = el('button', { class: 'session-cta', type: 'button' },
-      el('span', { class: 'cta-text' }, el('b', { text: 'Sesión de hoy' }), el('span', { class: 'desc', text: describeSession(cards, ESTACIONES) })),
-      el('span', { class: 'go', 'aria-hidden': 'true', text: '→' }));
+    root.append(board('PRÓXIMA SALIDA', [{ lead: 'L' + line.n, text: describeSession(cards, ESTACIONES), color: line.color }], { id: 'hoy-salida-h' }));
+    var cta = el('button', { class: 'session-cta', id: 'hoy-abordar', type: 'button' },
+      el('span', { class: 'cta-text' }, el('b', { text: 'Abordar' })),
+      el('span', { class: 'go', 'aria-hidden': 'true' }));
     cta.addEventListener('click', function () { startSession(); });
     root.append(cta);
   } else {
@@ -248,7 +282,7 @@ function quizTipCard() {
 // ---------- Sesión ----------
 // Una sesión a la vez. Cada respuesta se guarda al momento (commit), así que salir a media sesión conserva lo respondido.
 // sesRun: { queue, idx, done (respondidas), step: 'idea' | 'question' | 'end', ideaDone, answer (índice elegido o null),
-//           finishedDay, after (estado al cerrar), goal (línea meta al empezar), xp, delta y visited (acumulados por respuesta) }
+//           finishedDay, after (estado al cerrar), goal (línea meta al empezar), xp, delta, visited y stamps (acumulados por respuesta) }
 var sesRun = null;
 var SES_KIND = { review: 'Repaso', 'new': 'Nuevo', extra: 'Reto' };
 var SES_GLOSS_TITLE = '¿Hay términos que no conoces? Aquí se explican';
@@ -286,7 +320,7 @@ function startSession(opts) {
   // xp, delta y visited se acumulan respuesta por respuesta: una sincronización que trae progreso
   // de la nube a media sesión no se cuenta como ganado en esta sesión.
   sesRun = { queue: cards, idx: 0, done: 0, step: null, ideaDone: false, answer: null, finishedDay: null, after: null,
-    goal: lineById(state.goal), xp: 0, delta: 0, visited: [] };
+    goal: lineById(state.goal), xp: 0, delta: 0, visited: [], stamps: [] };
   sesCard(true);
 }
 
@@ -379,6 +413,47 @@ function sesTally(prev, next, xp, stationId) {
   if (r.goal) r.delta += lineProgress(next, r.goal, ESTACIONES) - lineProgress(prev, r.goal, ESTACIONES);
   var st = ESTACIONES[stationId];
   if (r.visited.indexOf(stationId) === -1 && isVisited(next, st) && !isVisited(prev, st)) r.visited.push(stationId);
+  // Sellos nuevos de esta respuesta (prev y next son el estado justo antes y después: una mezcla de la nube entre respuestas no cuenta).
+  var won = newStamps(stampsOf(prev, LINEAS, ESTACIONES), stampsOf(next, LINEAS, ESTACIONES));
+  won.forEach(function (n) { r.stamps = addStamp(r.stamps, n); });
+}
+
+// Suma un sello a la lista sin repetir (tipo + id); de una misma estación se queda el nivel más alto.
+function addStamp(list, n) {
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].kind === n.kind && list[i].id === n.id) {
+      if (n.level === 'gold') list[i].level = 'gold';
+      return list;
+    }
+  }
+  list.push({ kind: n.kind, id: n.id, level: n.level, first: n.level === 'ink' }); // first: primer sello de tinta de la estación
+  return list;
+}
+
+// Sellos ganados: hasta 3 sellos de estación (+ «y k más») y una pastilla por línea completada.
+// Devuelve null si no hay, o { node, heading }: heading es «Llegaste a {última estación con primer sello}», si no
+// «Sello dorado en {última mejorada a oro}», y null si no hubo sellos de estación.
+function stampsWon(stamps) {
+  var sts = stamps.filter(function (x) { return x.kind === 'station' && ESTACIONES[x.id]; });
+  var lns = stamps.filter(function (x) { return x.kind === 'line' && lineById(x.id); });
+  if (!sts.length && !lns.length) return null;
+  var firsts = sts.filter(function (x) { return x.first; }), golds = sts.filter(function (x) { return x.level === 'gold'; });
+  var heading = null;
+  if (firsts.length) heading = 'Llegaste a ' + ESTACIONES[firsts[firsts.length - 1].id].name;
+  else if (golds.length) heading = 'Sello dorado en ' + ESTACIONES[golds[golds.length - 1].id].name;
+  // La estación del encabezado es la del sello que se comparte, y va primero entre los sellos dibujados.
+  var shown = firsts.length ? firsts[firsts.length - 1] : golds.length ? golds[golds.length - 1] : null;
+  var drawn = shown ? [shown].concat(sts.filter(function (x) { return x !== shown; })) : sts;
+  var wrap = el('div', { class: 'stamps-won' });
+  drawn.slice(0, 3).forEach(function (x) {
+    wrap.append(el('div', { class: 'stamp-new' }, stampSvg(x.id, x.level, { size: 96 })));
+  });
+  if (sts.length > 3) wrap.append(el('p', { class: 'stamps-more', text: 'y ' + (sts.length - 3) + ' más' }));
+  lns.forEach(function (x) {
+    var ln = lineById(x.id);
+    wrap.append(el('span', { class: 'chip stamp-line ' + ln.color, text: 'L' + ln.n + ' completa' }));
+  });
+  return { node: wrap, heading: heading, share: shown ? { type: 'stamp', station: shown.id, level: shown.level } : null };
 }
 
 // Cierra la sesión con la fecha de este momento: el día cuenta como cumplido aunque no se pulse «Terminar».
@@ -490,9 +565,11 @@ function sesEnd() {
     more.addEventListener('click', function () { startSession({ ahead: true }); });
     actions.append(more);
   }
-  var h = el('h2', { tabindex: '-1', text: 'Sesión terminada' });
+  var won = stampsWon(r.stamps);
+  var h = el('h2', { tabindex: '-1', text: won && won.heading ? won.heading : 'Sesión terminada' });
   root.append(el('h1', { class: 'sr-only', text: 'Sesión de estudio' }),
-    el('div', { class: 'session-end' }, h,
+    el('div', { class: 'session-end' }, h, won ? won.node : null,
+      won && won.share ? el('div', { id: 'ses-stamp-share' }, shareButton('Compartir sello', won.share)) : null,
       el('p', { class: 'ses-xp' }, el('span', { text: '+' + r.xp + ' XP' })),
       el('div', { class: 'card' }, rows), actions));
   sesFocus(h);

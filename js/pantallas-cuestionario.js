@@ -221,7 +221,7 @@ function resultMore(ranked, open) {
 }
 
 // Pie: copiar (con un único role="status" y respaldo seleccionable), volver a hacerlo, Mis respuestas y la línea del guardado.
-function resultFooter(summary) {
+function resultFooter(summary, card) {
   var copyStatus = el('span', { class: 'copy-status', id: 'copy-status', role: 'status' });
   var shareBox = el('div', { class: 'share-box' });
   var say = function (text) {
@@ -247,7 +247,7 @@ function resultFooter(summary) {
   });
   var again = el('button', { class: 'btn ghost', id: 'quiz-again', type: 'button', text: 'Volver a hacerlo' });
   again.addEventListener('click', function () { withDir('forward', function () { startQuiz(); }); });
-  var actions = el('div', { class: 'actions' }, copyBtn, again);
+  var actions = el('div', { class: 'actions' }, copyBtn, card ? shareButton('Compartir resultado', card) : null, again);
   var foot = el('div', { class: 'result-foot' }, actions, copyStatus, shareBox);
   if (session) {
     // Con sesión: el aviso del guardado y, en el mismo renglón, «Mis respuestas» como enlace (ahorra una fila de botones).
@@ -428,7 +428,7 @@ function renderResult(ans, opts) {
 
   root.append(el('p', { class: 'fine', text: 'Es una afinidad para empezar a explorar, no un veredicto.' }));
   root.append(resultMore(ranked, wasOpen));
-  root.append(resultFooter(resultSummary(ranked, line)));
+  root.append(resultFooter(resultSummary(ranked, line), { type: 'result', area: ranked[0].key }));
   show('result', !!o.keep);
 }
 

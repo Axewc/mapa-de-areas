@@ -537,7 +537,7 @@ function openLinea(id, keep, from) {
     goalBtn = el('button', { class: 'btn', type: 'button', text: 'Elegir como meta' });
     goalBtn.addEventListener('click', function () { chooseGoal(line.id, true); });
   }
-  root.append(el('div', { class: 'actions' }, goalBtn));
+  root.append(el('div', { class: 'actions' }, goalBtn, mine ? shareButton('Compartir línea', { type: 'line', line: line.id, pct: pct }) : null));
 
   var asks = el('ul', { class: 'asks' });
   line.asks.forEach(function (a) { asks.append(el('li', { text: a })); });
@@ -595,10 +595,12 @@ function shortcutCard(st) {
   });
   check.addEventListener('click', function () {
     if (answers[0] === null || answers[1] === null || estShortcut) return;
+    var before = stampsOf(state, LINEAS, ESTACIONES);
     var r = applyShortcut(state, st, answers, todayYmd(), Date.now());
     commit(r.state);
+    var won = r.passed ? newStamps(before, stampsOf(state, LINEAS, ESTACIONES)) : [];
     syncNow();
-    estShortcut = { id: st.id, answers: answers.slice(), passed: r.passed };
+    estShortcut = { id: st.id, answers: answers.slice(), passed: r.passed, stamps: won };
     openEstacion(st.id, null, true);
     var h = screens.estacion.querySelector('.shortcut-result h2');
     if (h) h.focus({ preventScroll: false });
@@ -634,6 +636,12 @@ function shortcutResult(st, res) {
       el('p', { class: 'why', text: q.why })));
   });
   card.append(why);
+  var won = res.passed && res.stamps && res.stamps.length ? stampsWon(res.stamps) : null;
+  if (won) {
+    card.insertBefore(won.node, why);
+    var mine = res.stamps.filter(function (x) { return x.kind === 'station' && x.id === st.id; })[0] || won.share && { id: won.share.station, level: won.share.level };
+    card.insertBefore(el('div', { id: 'short-stamp-share' }, mine ? shareButton('Compartir sello', { type: 'stamp', station: mine.id, level: mine.level }) : null), why);
+  }
   return card;
 }
 
