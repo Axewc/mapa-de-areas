@@ -842,10 +842,11 @@ function tutorQuestions(ranked, gap, refLine, areas, rasgos) {
   var n1 = areas[ranked[0].key].name, n2 = areas[ranked[1].key].name;
   var q = ['¿Qué materias o proyectos de la carrera me acercan a ' + n1 + '?',
     '¿Conoces a alguien en ' + n1 + ' o ' + n2 + ' con quien pueda platicar?'];
+  // Tres preguntas como máximo (la sección 6 es lo primero que se recorta): la de la brecha si la hay, si no la de la línea.
   if (gap) q.push('Donde más me alejo del perfil del área es en ' + rasgoName(rasgos, gap.key) + ': ¿qué actividad me ayudaría con eso?');
-  if (refLine) q.push('¿Qué opinas de ' + refLine.title + ' como meta para los próximos meses?');
-  if (q.length < 3) q.push('¿Qué te llamó la atención de este informe?');
-  return q.slice(0, 4);
+  else if (refLine) q.push('¿Qué opinas de ' + refLine.title + ' como meta para los próximos meses?');
+  else q.push('¿Qué te llamó la atención de este informe?');
+  return q;
 }
 
 // Índices de las (hasta) 2 preguntas cuya opción elegida dio más puntos a areaKey, de mayor a menor;

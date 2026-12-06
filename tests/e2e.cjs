@@ -2616,9 +2616,19 @@ async function downloadInforme(page, dir, tag, nombre) {
   await dl.saveAs(file);
   const { execFileSync } = require('node:child_process');
   const info = execFileSync('pdfinfo', [file], { encoding: 'utf8' });
-  return { name: dl.suggestedFilename(), file, bytes: fs.readFileSync(file), pages: Number(/^Pages:\s+(\d+)/m.exec(info)[1]),
+  const pages = Number(/^Pages:\s+(\d+)/m.exec(info)[1]);
+  // Parte usada de la última página: el renglón más bajo (sin el pie) sobre la altura útil (carta, márgenes de 71 pt).
+  const bbox = execFileSync('pdftotext', ['-bbox', '-f', String(pages), '-l', String(pages), file, '-'], { encoding: 'utf8' });
+  const bajos = Array.from(bbox.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)"/g))
+    .filter((m) => Number(m[1]) < 792 - 71).map((m) => Number(m[2]));
+  return { name: dl.suggestedFilename(), file, bytes: fs.readFileSync(file), pages, usedLast: (Math.max(...bajos) - 71) / 650,
     text: execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' }) };
 }
+// descargarInforme con el resultado guardado, sin esperar la descarga. -> 'resuelta' | 'rechazada'
+const intentoInforme = (page) => page.evaluate(() => descargarInforme({
+  answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: null, nombre: '', hoy: '2026-12-05',
+  fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+}).then(() => 'resuelta', () => 'rechazada'));
 
 async function informeScenarios(browser, setStep) {
   const os = require('node:os');
@@ -2627,11 +2637,20 @@ async function informeScenarios(browser, setStep) {
   const { server, base } = await staticServer(path.resolve(__dirname, '..'));
   const url = base + '/index.html';
   try {
+    setStep('informe: lo que se baja bajo demanda pesa 2 MB o menos');
+    const vendor = path.resolve(__dirname, '../vendor');
+    const pesos = ['pdfmake/pdfmake.min.js'].concat(fs.readdirSync(path.join(vendor, 'fonts')).filter((f) => f.endsWith('.ttf')).map((f) => 'fonts/' + f))
+      .map((f) => fs.statSync(path.join(vendor, f)).size);
+    assert.equal(pesos.length, 5, 'pdfmake y cuatro fuentes');
+    const total = pesos.reduce((a, b) => a + b, 0);
+    assert.ok(total <= 2097152, 'pdfmake + fuentes: ' + total + ' bytes');
+    console.log('  informe: pdfmake + fuentes = ' + total + ' bytes');
+
     setStep('informe: la primera carga no pide vendor/');
     const ctx0 = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const first = await openHome(ctx0, { url });
     const pedidas = [];
-    first.page.on('request', (r) => pedidas.push(r.url()));
+    ctx0.on('request', (r) => pedidas.push(r.url())); // antes de abrir la página: cuenta también la carga inicial
+    const first = await openHome(ctx0, { url });
     await first.page.click('#door-quiz');
     await answerQuiz(first.page, '11111111');
     assert.deepEqual(pedidas.filter((u) => u.includes('/vendor/')), [], 'nada de vendor/ antes de pedir el informe');
@@ -2650,8 +2669,10 @@ async function informeScenarios(browser, setStep) {
       assert.equal(r.name, 'informe-mapa-de-areas-2026-12-05.pdf');
       assert.match(r.text, /Informe de orientación/);
       if (nombre) assert.match(r.text, new RegExp(nombre));
-      console.log('  informe ' + tag + ': ' + r.pages + ' páginas, ' + r.bytes.length + ' bytes');
+      console.log('  informe ' + tag + ': ' + r.pages + ' páginas, última usada al ' + Math.round(r.usedLast * 100) + '%, ' + r.bytes.length + ' bytes');
       assert.ok(r.pages >= 4 && r.pages <= 6, tag + ': ' + r.pages + ' páginas');
+      // Holgura para las referencias (unos 8 a 15 renglones más): 5 páginas, o 6 con al menos un tercio libre en la última.
+      assert.ok(r.pages <= 5 || r.usedLast <= 2 / 3, tag + ': la última página está usada al ' + Math.round(r.usedLast * 100) + '%');
       assert.equal(await page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'un solo script de pdfmake');
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -2674,6 +2695,37 @@ async function informeScenarios(browser, setStep) {
     assert.equal(await b.page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'el script fallido no se queda en el DOM');
     assert.deepEqual(b.errors, []);
     await ctxB.close();
+
+    setStep('informe: fuentes bloqueadas y un segundo intento');
+    const ctxF = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const f = await openHome(ctxF, { url, quiz: quizFor(keysFor('bak')) });
+    await f.page.waitForSelector('#s-result:not([hidden])');
+    const sinFuentes = (r) => r.abort();
+    await f.page.route(/vendor\/fonts/, sinFuentes);
+    assert.equal(await intentoInforme(f.page), 'rechazada', 'sin fuentes, descargarInforme se rechaza');
+    await f.page.unroute(/vendor\/fonts/, sinFuentes);
+    const conFuentes = await downloadInforme(f.page, dir, 'reintento-fuentes', '');
+    assert.equal(conFuentes.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el segundo intento descarga');
+    assert.equal(await f.page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'pdfmake no se vuelve a inyectar');
+    assert.deepEqual(f.errors, []);
+    await ctxF.close();
+
+    setStep('informe: si pdfmake nunca termina, descargarInforme se rechaza al vencer la espera');
+    const ctxT = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const t = await openHome(ctxT, { url, quiz: quizFor(keysFor('bak')) });
+    await t.page.waitForSelector('#s-result:not([hidden])');
+    await t.page.evaluate(() => cargarPdfmake().then((pm) => {
+      descargarInforme.esperaMs = 300;
+      pm.createPdf = () => ({ download() {} }); // nunca llama de vuelta
+    }));
+    assert.equal(await intentoInforme(t.page), 'rechazada', 'se rechaza por tiempo');
+
+    setStep('informe: un rechazo ajeno a pdfmake no hace fallar la descarga');
+    await t.page.evaluate(() => {
+      window.pdfMake.createPdf = () => ({ download(nombre, cb) { Promise.reject(new Error('otra cosa')); setTimeout(cb, 100); } });
+    });
+    assert.equal(await intentoInforme(t.page), 'resuelta', 'el rechazo de otra parte de la página no cuenta');
+    await ctxT.close();
 
     setStep('informe: dos llamadas seguidas inyectan un solo script');
     const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });

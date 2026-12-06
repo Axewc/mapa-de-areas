@@ -142,8 +142,9 @@
 
   function nombreArchivo(hoy) { return 'informe-mapa-de-areas-' + hoy + '.pdf'; }
 
-  function h1(t) { return { text: t, style: 'h1' }; }
-  function h2(t) { return { text: t, style: 'h2' }; }
+  // headlineLevel: lo usa pageBreakBefore para no dejar títulos solos al pie de una página.
+  function h1(t) { return { text: t, style: 'h1', headlineLevel: 1 }; }
+  function h2(t) { return { text: t, style: 'h2', headlineLevel: 2 }; }
   function p(t) { return { text: t, style: 'p' }; }
   function lineaPorId(lines, id) {
     for (var i = 0; i < lines.length; i++) if (lines[i].id === id) return lines[i];
@@ -220,8 +221,7 @@
     // ---- Portada ----
     var portada = [{ text: TITULO, style: 'titulo' }];
     if (nombre) portada.push({ text: 'Preparado para ' + nombre, style: 'portadaDato' });
-    portada.push({ text: fechaLarga(datos.hoy), style: 'portadaDato' });
-    portada.push({ text: 'Cuestionario «' + set.name + '», versión 3 · Mapa de áreas', style: 'portadaDato' });
+    portada.push({ text: fechaLarga(datos.hoy) + ' · Cuestionario «' + set.name + '», versión 3 · Mapa de áreas', style: 'portadaDato' });
     c.push({ id: 'portada', stack: portada, margin: [0, 16, 0, 16] });
 
     // ---- Resumen ----
@@ -255,43 +255,54 @@
         { valores: mine.map(function (m) { return m.pct; }), trazo: 'solido', color: COLOR.tu, relleno: COLOR.tu },
         { valores: prof1.map(function (m) { return m.pct; }), trazo: 'discontinuo', color: COLOR.area }
       ],
-      tam: 110, fuente: 13, texto: COLOR.texto, rejilla: COLOR.rejilla,
+      tam: 170, fuente: 12, texto: COLOR.texto, rejilla: COLOR.rejilla,
       etiqueta: 'Tus rasgos y el perfil típico de ' + a1.name
     });
-    // Sin salto forzado: la sección 1 sigue al resumen. Las dos figuras van lado a lado, cada una con su pie, y el título
-    // pegado a ellas; los párrafos de lectura van debajo. La figura 1 tiene etiquetas más largas y lleva la columna ancha.
-    // Con nueve ejes, el radio debe ser al menos unas 9 veces el tamaño de letra para que las etiquetas de arriba no se
-    // encimen (tam 168, fuente 10). En el papel, las etiquetas quedan cerca de 6.7 pt (figura 1) y 6.9 pt (figura 2).
+    // Sin salto forzado: la sección 1 sigue al resumen. Tamaños pensados para el papel: el texto de las figuras queda a
+    // 8 pt o más (fuente × ancho / ancho del viewBox; lo comprueba una prueba). Con nueve ejes, el radio de la figura 1
+    // debe ser unas 9 veces la letra para que las etiquetas de arriba no se encimen (tam 168, fuente 10).
+    // Figura 1 sola, con el pie al costado; abajo, la figura 2 con su pie y su leyenda, y junto a ella las dos lecturas.
+    var lectura2 = /^En rasgos, /.test(lectura[1]) ? lectura[1].replace(/^En rasgos, /, 'En la figura 2, ') : 'En la figura 2: ' + lectura[1];
     c.push({ id: 's1', stack: [
       { stack: [
         h1('1. Resultados'),
         { columns: [
-          { width: 280, stack: [
-            { svg: fig1, width: 280, alignment: 'center' },
-            { text: 'Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.', style: 'pie' }
-          ] },
-          { width: '*', stack: [
-            { svg: fig2, width: 176, alignment: 'center' },
-            { text: 'Figura 2. Tus seis rasgos de estilo de trabajo frente al perfil típico de ' + a1.name + '.', style: 'pie' },
-            { text: 'Línea continua: tus respuestas. Línea discontinua: perfil típico de ' + a1.name + '.', style: 'leyenda' }
-          ] }
-        ], columnGap: 14 }
+          { width: 340, svg: fig1 },
+          { width: '*', text: 'Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.', style: 'pie', margin: [0, 24, 0, 0] }
+        ], columnGap: 12 }
       ], unbreakable: true },
-      p('Figura 1. Cada eje es un área. Tus tres primeras son ' + a1.name + ' (' + pct(ranked[0]) + '), ' + a2.name + ' (' + pct(ranked[1]) + ') y ' +
-        a3.name + ' (' + pct(ranked[2]) + '). Un valor alto no es una calificación: dice que elegiste opciones parecidas a lo que se hace en esa área.'),
-      p('Figura 2. ' + lectura[1] + ' ' + lectura[2] + ' El perfil típico es el que sale de elegir, en cada pregunta, la opción que más acerca a esa área; ' +
-        'compararte con él muestra en qué se parece tu forma de trabajar a la del área, no si te falta algo.')
+      { columns: [
+        { width: 250, stack: [
+          { svg: fig2, width: 250 },
+          { text: 'Figura 2. Tus seis rasgos de estilo de trabajo frente al perfil típico de ' + a1.name + '.', style: 'pie' },
+          { text: 'Línea continua: tus respuestas. Línea discontinua: perfil típico de ' + a1.name + '.', style: 'leyenda' }
+        ] },
+        { width: '*', stack: [
+          p('En la figura 1, cada eje es un área. Tus tres primeras son ' + a1.name + ' (' + pct(ranked[0]) + '), ' + a2.name + ' (' + pct(ranked[1]) + ') y ' +
+            a3.name + ' (' + pct(ranked[2]) + '). Un valor alto no es una calificación: dice que elegiste opciones parecidas a lo que se hace en esa área.'),
+          // Cómo se arma el perfil típico lo explica la sección 7; aquí basta con decir qué muestra la comparación.
+          p(lectura2 + ' ' + lectura[2] + ' Compararte con el perfil típico muestra en qué se parece tu forma de trabajar a la del área, no si te falta algo.')
+        ] }
+      ], columnGap: 14, unbreakable: true, margin: [0, 6, 0, 0] }
     ] });
 
     // ---- 2. Perfil de la posición ----
     var s2 = [h1('2. Perfil de la posición: ' + a1.name)];
-    var sec2 = function (t, body) { if (body) { s2.push(h2(t)); s2.push(typeof body === 'string' ? p(body) : body); } };
+    // Subtítulos de la sección 2 en línea con su párrafo («2.1 Un día de trabajo. Tu día…»); antes de una lista, solos.
+    var sec2 = function (t, body) {
+      if (!body) return;
+      if (typeof body === 'string') s2.push({ text: [{ text: t + '. ', bold: true }, body], style: 'p' });
+      else { s2.push({ text: t, bold: true, style: 'sub', headlineLevel: 2 }); s2.push(body); }
+    };
     sec2('2.1 Un día de trabajo', pf.dia);
     sec2('2.2 Con quién trabajas', pf.equipo);
     sec2('2.3 Cómo se mide el éxito', pf.exito);
-    sec2('2.4 Habilidades no técnicas', pf.blandas && habilidades(pf.blandas));
+    // 2.4 y 2.5 lado a lado: son listas de frases cortas y en dos columnas ocupan menos alto.
+    var hab = [];
+    if (pf.blandas) hab.push({ width: '*', stack: [{ text: '2.4 Habilidades no técnicas', bold: true, style: 'sub' }, habilidades(pf.blandas)] });
+    if (pf.tecnicas) hab.push({ width: '*', stack: [{ text: '2.5 Habilidades técnicas', bold: true, style: 'sub' }, habilidades(pf.tecnicas)] });
+    if (hab.length) s2.push({ columns: hab, columnGap: 16 });
     if (pf.tecnicas) {
-      sec2('2.5 Habilidades técnicas', habilidades(pf.tecnicas));
       var lineaA1 = D.lineForArea(k1, LINEAS);
       var lo = lineaA1 ? lineaPorId(LINEAS, lineaA1) : null;
       if (lo && lo.asks && lo.asks.length) {
@@ -309,17 +320,18 @@
 
     // ---- 3. Tus respuestas comentadas ----
     var why = D.whyAnswers(set, answers, k1);
-    var s3 = [{ text: '3. Tus respuestas comentadas', style: 'h1', id: 'h-s3', headlineLevel: 1 },
+    var s3 = [h1('3. Tus respuestas comentadas'),
       p('Para cada pregunta, la opción que elegiste y lo que suele indicar. La lectura describe esa elección, no a ti; ' +
         'las marcadas con «(por qué te salió)» son las que más te acercaron a ' + a1.name + '.')];
     set.qs.forEach(function (q, i) {
       var o = q.opts[answers[i]];
-      // La respuesta y su lectura van en un mismo párrafo: ahorra una línea por pregunta.
-      var resp = [{ text: 'Tu respuesta: ' }, { text: o ? o.t : 'Sin respuesta', bold: true }];
-      if (why.indexOf(i) !== -1) resp.push({ text: ' (por qué te salió)', italics: true });
-      if (o && o.c) resp.push({ text: '. ' + o.c });
-      var e = [{ text: (i + 1) + '. ' + q.q, italics: true }, { text: resp }];
-      s3.push({ id: 'r' + (i + 1), stack: e, style: 'respuesta', unbreakable: true });
+      // Un párrafo por pregunta: la pregunta en cursiva, tu opción en negritas y su lectura. Así no quedan renglones
+      // casi vacíos al final de cada pregunta.
+      var e = [{ text: (i + 1) + '. ' + q.q + ' ', italics: true }, { text: o ? o.t : 'Sin respuesta', bold: true }];
+      if (why.indexOf(i) !== -1) e.push({ text: ' (por qué te salió)', italics: true });
+      if (o && o.c) e.push({ text: '. ' + o.c });
+      // Sin «unbreakable»: un párrafo puede seguir en la página siguiente, como cualquier otro; irrompible dejaba huecos.
+      s3.push({ id: 'r' + (i + 1), stack: [{ text: e }], style: 'respuesta' });
     });
     c.push({ id: 's3', stack: s3 });
 
@@ -342,8 +354,9 @@
       ]);
     });
     c.push({ id: 's4', stack: [
-      { stack: [h1('4. Tus tres áreas'), { table: { headerRows: 1, dontBreakRows: true, widths: ['21%', '12%', '17%', '25%', '25%'], body: body }, layout: 'lightHorizontalLines', style: 'tabla' }], unbreakable: true },
-      { text: 'El rasgo más pedido es el más alto en el perfil típico del área. Los proyectos vienen de la ficha del área en el sitio.', style: 'nota' }
+      { text: '4. Tus tres áreas', style: 'h1', headlineLevel: 1, id: 'h-s4' },
+      { table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: ['21%', '12%', '17%', '25%', '25%'], body: body }, layout: 'lightHorizontalLines', style: 'tabla' },
+      { text: 'Rasgo más pedido: el más alto del perfil típico del área. Proyecto: de la ficha del área en el sitio.', style: 'nota' }
     ] });
 
     // ---- 5. Brecha y plan ----
@@ -363,26 +376,31 @@
         if (s !== 'Sin empezar') algo = true;
         return [st.name + ': ', { text: s, bold: s === 'Vista' }];
       });
-      s5.push(p(algo ? 'Tu avance en sus estaciones del mapa:' :
-        'Sus estaciones en el mapa, en orden de estudio. Como aún no empiezas esta línea, el plan arranca por las primeras:'));
-      // En un solo párrafo, separadas por «·»: la lista de cinco renglones cortos ocupaba demasiado.
-      s5.push({ text: items.reduce(function (acc, x, j) { return acc.concat(j ? [' · '] : [], x); }, []).concat('.'), style: 'p' });
+      // En un solo párrafo, separadas por «·». Si ninguna está empezada, sin repetir «Sin empezar» en cada una.
+      if (algo) {
+        s5.push({ text: ['Tu avance en sus estaciones del mapa: '].concat(items.reduce(function (acc, x, j) { return acc.concat(j ? [' · '] : [], x); }, []), '.'), style: 'p' });
+      } else {
+        s5.push(p('Como aún no empiezas esta línea (sus estaciones están «Sin empezar»), el plan arranca por las primeras. En orden de estudio: ' +
+          est.map(function (st) { return st.name; }).join(' · ') + '.'));
+      }
     } else {
       s5.push(p('Por ahora no hay vacantes para tus áreas.'));
     }
     var plan = D.informePlan(state, refObj, ranked, AREAS, ESTACIONES);
-    // Los tres plazos lado a lado, en una tabla sin rayas: cabe en un tercio de página.
+    // Los tres plazos lado a lado, en una tabla sin rayas de una fila. No es irrompible: si no cabe, la fila se parte
+    // entre páginas en lugar de dejar un hueco; el título no se queda solo (pageBreakBefore).
     var cols = [['A 30 días', plan.d30], ['A 60 días', plan.d60], ['A 90 días', plan.d90]].filter(function (x) { return x[1].length; });
     if (cols.length) {
-      s5.push({ stack: [h2('5.2 Plan de 30, 60 y 90 días'), { table: {
+      s5.push(h2('5.2 Plan de 30, 60 y 90 días'));
+      s5.push({ table: {
         widths: cols.map(function () { return '*'; }),
-        body: [cols.map(function (x) { return { text: x[0], style: 'h3' }; }), cols.map(function (x) { return { ul: x[1].slice(), style: 'planLista' }; })]
-      }, layout: 'noBorders' }], unbreakable: true });
+        body: [cols.map(function (x) { return { stack: [{ text: x[0], style: 'h3' }, { ul: x[1].slice(), style: 'planLista' }] }; })]
+      }, layout: 'noBorders', margin: [0, 0, 0, 4] });
     }
     c.push({ id: 's5', stack: s5 });
 
     // ---- 6. Para la conversación con tu tutor ----
-    c.push({ id: 's6', unbreakable: true, stack: [
+    c.push({ id: 's6', stack: [
       h1('6. Para la conversación con tu tutor'),
       p('Preguntas para llevar a la plática. No tienen respuesta correcta; sirven para empezar.'),
       { ol: D.tutorQuestions(ranked, gap, refObj, AREAS, RASGOS), style: 'lista' }
@@ -419,27 +437,28 @@
         return { text: 'Mapa de áreas · Informe de orientación · página ' + current + ' de ' + count, style: 'pie', alignment: 'center', margin: [71, 24, 71, 0] };
       },
       content: c,
-      // El título de la sección 3 y su párrafo de entrada no se quedan solos al pie: si la primera respuesta (bloque
-      // irrompible de hasta unos 80 pt) no cabe en la misma página, el título pasa a la siguiente. pdfmake anota el
-      // inicio de un bloque irrompible antes de moverlo, así que no basta con ver si r1 está en la página: se mira
-      // dónde empieza (verticalRatio: fracción de la altura útil ya ocupada).
-      pageBreakBefore: function (node, siguientes) {
-        if (node.id !== 'h-s3') return false;
-        for (var i = 0; i < siguientes.length; i++) {
-          if (siguientes[i].id === 'r1') return siguientes[i].startPosition.verticalRatio > 0.85;
-        }
-        return true;
+      // Títulos sin quedar solos al pie: si un título de sección empieza en el último 12 % de la altura útil (unos 78 pt,
+      // lo justo para el título y unos renglones), pasa a la página siguiente; un subtítulo, en el último 8 %. El de la
+      // sección 4 pide el 22 % (unos 143 pt): la tabla no parte filas y su encabezado más la primera fila miden hasta 110 pt.
+      // verticalRatio es la fracción de la altura útil ya ocupada donde empieza el nodo.
+      pageBreakBefore: function (node) {
+        var r = node.startPosition ? node.startPosition.verticalRatio : 0;
+        if (node.id === 'h-s4') return r > 0.78;
+        if (node.headlineLevel === 1) return r > 0.88;
+        if (node.headlineLevel === 2) return r > 0.92;
+        return false;
       },
       styles: {
-        titulo: { fontSize: 22, bold: true, lineHeight: 1.15, margin: [0, 0, 0, 12] },
+        titulo: { fontSize: 18, bold: true, lineHeight: 1.15, margin: [0, 0, 0, 8] },
         portadaDato: { fontSize: 11, margin: [0, 0, 0, 2] },
-        h1: { fontSize: 14, bold: true, lineHeight: 1.2, margin: [0, 10, 0, 4] },
+        h1: { fontSize: 13, bold: true, lineHeight: 1.2, margin: [0, 8, 0, 3] },
         h2: { fontSize: 11, bold: true, margin: [0, 4, 0, 1] },
+        sub: { margin: [0, 2, 0, 1] },
         h3: { italics: true, margin: [0, 4, 0, 1] },
         p: { margin: [0, 0, 0, 4] },
-        pie: { fontSize: 9, italics: true, margin: [0, 2, 0, 4] },
-        leyenda: { fontSize: 9, margin: [0, 0, 0, 6] },
-        nota: { fontSize: 9, margin: [0, 2, 0, 4] },
+        pie: { fontSize: 9, italics: true, lineHeight: 1.2, margin: [0, 2, 0, 4] },
+        leyenda: { fontSize: 9, lineHeight: 1.2, margin: [0, 0, 0, 6] },
+        nota: { fontSize: 9, lineHeight: 1.2, margin: [0, 2, 0, 4] },
         lista: { margin: [0, 0, 0, 4] },
         planLista: { fontSize: 9.5, lineHeight: 1.25 },
         respuesta: { margin: [0, 0, 0, 4] },
@@ -504,16 +523,33 @@
     return cargando;
   }
 
-  // Carga pdfmake, arma el informe y lo descarga como informe-mapa-de-areas-AAAA-MM-DD.pdf. Se rechaza si algo falla,
-  // también si el error ocurre dentro de pdfmake después de llamar a download (sale como promesa rechazada sin atender).
+  // ¿El rechazo sin atender viene de pdfmake? pdfmake 0.2 lanza cadenas ('File ... not found in virtual file system') o
+  // errores cuya pila pasa por pdfmake.min.js; los de otras partes de la página no cuentan.
+  function dePdfmake(r) {
+    if (typeof r === 'string') return true;
+    return !!(r && typeof r.stack === 'string' && r.stack.indexOf('pdfmake') !== -1);
+  }
+
+  // Carga pdfmake, arma el informe y lo descarga como informe-mapa-de-areas-AAAA-MM-DD.pdf. Siempre termina:
+  // se rechaza si algo falla, también si el error ocurre dentro de pdfmake después de llamar a download (sale como
+  // promesa rechazada sin atender) o si pdfmake no avisa en descargarInforme.esperaMs (30 s).
   function descargarInforme(datos) {
     return cargarPdfmake().then(function (pm) {
       return new Promise(function (ok, mal) {
+        var reloj = setTimeout(function () { fin(new Error('pdfmake no terminó a tiempo')); }, descargarInforme.esperaMs);
+        var hecho = false;
         function fin(e) {
+          if (hecho) return;
+          hecho = true;
+          clearTimeout(reloj);
           window.removeEventListener('unhandledrejection', alFallar);
           if (e) mal(e); else ok();
         }
-        function alFallar(ev) { ev.preventDefault(); fin(ev.reason || new Error('pdfmake falló')); }
+        function alFallar(ev) {
+          if (!dePdfmake(ev.reason)) return;
+          ev.preventDefault();
+          fin(ev.reason instanceof Error ? ev.reason : new Error(String(ev.reason)));
+        }
         window.addEventListener('unhandledrejection', alFallar);
         try {
           pm.createPdf(informeDoc(datos)).download(nombreArchivo(datos.hoy), function () { fin(); });
@@ -523,6 +559,7 @@
       });
     });
   }
+  descargarInforme.esperaMs = 30000;
 
   INF.radarSvg = radarSvg;
   INF.informeDoc = informeDoc;

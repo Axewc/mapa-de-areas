@@ -68,9 +68,14 @@ test('informePlan', () => {
 test('tutorQuestions', () => {
   const r = ranked('web', 'bak');
   const gap = { key: 'rig', diff: 30 };
+  // Tope de 3: las 2 fijas y, si hay brecha, la de brecha (si no, la de la línea).
   const full = tutorQuestions(r, gap, LINEAS[0], AREAS, RASGOS);
-  assert.equal(full.length, 4);
-  assert.ok(full[3].includes(LINEAS[0].title));
+  assert.equal(full.length, 3);
+  assert.ok(full[2].startsWith('Donde más me alejo del perfil del área'));
+  assert.ok(!full.some(q => q.includes(LINEAS[0].title)));
+  const conLinea = tutorQuestions(r, null, LINEAS[0], AREAS, RASGOS);
+  assert.equal(conLinea.length, 3);
+  assert.ok(conLinea[2].includes(LINEAS[0].title));
   const min = tutorQuestions(r, null, null, AREAS, RASGOS);
   assert.equal(min.length, 3);
   assert.equal(min[2], '¿Qué te llamó la atención de este informe?');
@@ -435,4 +440,18 @@ test('informeDoc: referencia sin url ni consultado no imprime undefined', () => 
   assert.equal(e('Título s1'), 'Sin URL. (2023). Título s1 . Ed. Consultado el 20 de noviembre de 2026.');
   assert.equal(e('Título s2'), 'Sin fecha. (2022). Título s2 . https://ejemplo.org/s2');
   assert.equal(e('Título s3'), 'Nada. (2021). Título s3 .');
+});
+
+test('informeDoc: el texto de las figuras se imprime a 8 pt o más', () => {
+  ['bak', 'inv', 'con', 'ml'].forEach(area => {
+    const figs = [];
+    (function walk(n) { if (n && typeof n === 'object') { if (typeof n.svg === 'string') figs.push(n); Object.values(n).forEach(walk); } })(nodo(docDe({ answers: keysFor(area) }), 's1'));
+    assert.equal(figs.length, 2);
+    figs.forEach((f, i) => {
+      const vbAncho = Number(/viewBox="0 0 ([\d.]+) /.exec(f.svg)[1]);
+      const letra = Number(/font-size="([\d.]+)"/.exec(f.svg)[1]);
+      const pt = letra * f.width / vbAncho;
+      assert.ok(pt >= 8, area + ', figura ' + (i + 1) + ': ' + pt.toFixed(2) + ' pt');
+    });
+  });
 });
