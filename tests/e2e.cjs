@@ -47,7 +47,8 @@ async function setupRoutes(page) {
 const noHScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
 // Abre el sitio. Por defecto sin sesión (la primera visita normal).
-// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion }.
+// opts: { seed, seedJson (texto JSON del seed, para llaves como «__proto__»), session, admin, failSync, failQuiz, slowSync (ms), failDelete, noStorage, local, quiz, clock (fecha fija), motion, url }.
+// `url`: otra dirección para index.html (el informe se prueba por http, porque pdfmake baja las fuentes con XHR).
 // `local` es el texto que se guarda en localStorage antes de cargar (null: no se toca); `quiz`, lo mismo para «mapa.quiz».
 // Sin `motion`, la página prefiere movimiento reducido: las transiciones entre pantallas terminan en uno o dos cuadros.
 async function openHome(context, opts) {
@@ -76,7 +77,7 @@ async function openHome(context, opts) {
     local: o.local === undefined ? null : o.local, quiz: o.quiz === undefined ? null : o.quiz, key: KEY });
   if (!o.motion) await page.emulateMedia({ reducedMotion: 'reduce' });
   if (o.clock) await page.clock.setFixedTime(new Date(o.clock));
-  await page.goto(INDEX_URL);
+  await page.goto(o.url || INDEX_URL);
   await page.waitForSelector('#s-entrada:not([hidden]), #s-hoy:not([hidden]), #s-descubre:not([hidden]), #s-result:not([hidden])');
   return { page, errors };
 }
@@ -2573,6 +2574,125 @@ async function entradaScenarios(browser, setStep) {
   await ctxF.close();
 }
 
+// ---------- Informe PDF ----------
+// pdfmake baja las fuentes por URL (XHR), que no funciona con file:// y page.route no intercepta file://. Por eso estos
+// escenarios sirven el repositorio con un servidor http estático en 127.0.0.1 (puerto al azar).
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8' };
+function staticServer(root) {
+  const http = require('node:http');
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = path.join(root, rel);
+    if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, base: 'http://127.0.0.1:' + server.address().port })));
+}
+
+// Trayectoria de máximo texto: en cada pregunta, la opción con la lectura `c` más larga.
+function keysLongestC() {
+  return SETS[3].qs.map((q) => {
+    let b = 0;
+    q.opts.forEach((o, i) => { if ((o.c || '').length > (q.opts[b].c || '').length) b = i; });
+    return String(b + 1);
+  }).join('');
+}
+const quizFor = (keys) => JSON.stringify({ v: 3, t: 1762905600000, answers: keys.split('').map((k) => Number(k) - 1) });
+
+// Llama a descargarInforme en la página con el resultado guardado y las fuentes globales; espera la descarga.
+// -> { name, file, pages, text }
+async function downloadInforme(page, dir, tag, nombre) {
+  const [dl] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30000 }),
+    page.evaluate((n) => descargarInforme({
+      answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: JSON.parse(localStorage.getItem('mapa.v2')),
+      nombre: n, hoy: '2026-12-05',
+      fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+    }), nombre)
+  ]);
+  const file = path.join(dir, 'informe-' + tag + '.pdf');
+  await dl.saveAs(file);
+  const { execFileSync } = require('node:child_process');
+  const info = execFileSync('pdfinfo', [file], { encoding: 'utf8' });
+  return { name: dl.suggestedFilename(), file, bytes: fs.readFileSync(file), pages: Number(/^Pages:\s+(\d+)/m.exec(info)[1]),
+    text: execFileSync('pdftotext', ['-layout', file, '-'], { encoding: 'utf8' }) };
+}
+
+async function informeScenarios(browser, setStep) {
+  const os = require('node:os');
+  const dir = process.env.INFORME_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'informe-'));
+  fs.mkdirSync(dir, { recursive: true });
+  const { server, base } = await staticServer(path.resolve(__dirname, '..'));
+  const url = base + '/index.html';
+  try {
+    setStep('informe: la primera carga no pide vendor/');
+    const ctx0 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const first = await openHome(ctx0, { url });
+    const pedidas = [];
+    first.page.on('request', (r) => pedidas.push(r.url()));
+    await first.page.click('#door-quiz');
+    await answerQuiz(first.page, '11111111');
+    assert.deepEqual(pedidas.filter((u) => u.includes('/vendor/')), [], 'nada de vendor/ antes de pedir el informe');
+    assert.deepEqual(first.errors, []);
+    await ctx0.close();
+
+    const trayectorias = [['bak', keysFor('bak'), 'Ana Pérez'], ['inv', keysFor('inv'), 'Ana Pérez'], ['con', keysFor('con'), ''],
+      ['max-c', keysLongestC(), 'María José Núñez de la Peña']];
+    for (const [tag, keys, nombre] of trayectorias) {
+      setStep('informe: descargar el informe (' + tag + ', ' + keys + ')');
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+      const { page, errors } = await openHome(ctx, { url, quiz: quizFor(keys) });
+      await page.waitForSelector('#s-result:not([hidden])');
+      const r = await downloadInforme(page, dir, tag, nombre);
+      assert.equal(r.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'es un PDF');
+      assert.equal(r.name, 'informe-mapa-de-areas-2026-12-05.pdf');
+      assert.match(r.text, /Informe de orientación/);
+      if (nombre) assert.match(r.text, new RegExp(nombre));
+      console.log('  informe ' + tag + ': ' + r.pages + ' páginas, ' + r.bytes.length + ' bytes');
+      assert.ok(r.pages >= 4 && r.pages <= 6, tag + ': ' + r.pages + ' páginas');
+      assert.equal(await page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'un solo script de pdfmake');
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+
+    setStep('informe: pdfmake bloqueado y un segundo intento');
+    const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const b = await openHome(ctxB, { url, quiz: quizFor(keysFor('bak')) });
+    await b.page.waitForSelector('#s-result:not([hidden])');
+    const bloqueo = (r) => r.abort();
+    await b.page.route(/vendor\/pdfmake/, bloqueo);
+    const fallo = await b.page.evaluate(() => descargarInforme({
+      answers: JSON.parse(localStorage.getItem('mapa.quiz')).answers, state: null, nombre: '', hoy: '2026-12-05',
+      fuentes: { AREAS, SETS, RASGOS, LINEAS, ESTACIONES, PERFILES, REFS, REFS_GENERALES }
+    }).then(() => 'resuelta', () => 'rechazada'));
+    assert.equal(fallo, 'rechazada', 'sin pdfmake, descargarInforme se rechaza');
+    await b.page.unroute(/vendor\/pdfmake/, bloqueo);
+    const otra = await downloadInforme(b.page, dir, 'reintento', '');
+    assert.equal(otra.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el segundo intento descarga');
+    assert.equal(await b.page.locator('script[src*="vendor/pdfmake"]').count(), 1, 'el script fallido no se queda en el DOM');
+    assert.deepEqual(b.errors, []);
+    await ctxB.close();
+
+    setStep('informe: dos llamadas seguidas inyectan un solo script');
+    const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const d = await openHome(ctxD, { url });
+    await d.page.route(/vendor\/pdfmake/, async (r) => { await new Promise((ok) => setTimeout(ok, 500)); await r.continue(); });
+    const dos = await d.page.evaluate(() => {
+      const a = cargarPdfmake(), c = cargarPdfmake();
+      const n = document.querySelectorAll('script[src*="vendor/pdfmake"]').length;
+      return Promise.all([a, c]).then((x) => ({ n, mismo: x[0] === x[1], fonts: Object.keys(x[0].fonts || {}),
+        despues: document.querySelectorAll('script[src*="vendor/pdfmake"]').length }));
+    });
+    assert.deepEqual(dos, { n: 1, mismo: true, fonts: ['SourceSerif'], despues: 1 });
+    assert.deepEqual(d.errors, []);
+    await ctxD.close();
+  } finally {
+    server.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -2583,6 +2703,7 @@ async function main() {
     if (process.env.E2E_ONLY === 'entrada') { await entradaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo entrada): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa') { await mapaScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa): OK'); return; }
     if (process.env.E2E_ONLY === 'mapa3d') { await mapa3dScenarios(browser, (t) => { step = t; }); console.log('e2e (solo mapa 3D): OK'); return; }
+    if (process.env.E2E_ONLY === 'informe') { await informeScenarios(browser, (t) => { step = t; }); console.log('e2e (solo informe): OK'); return; }
     if (process.env.E2E_ONLY === 'descubre') { await descubreScenarios(browser, (t) => { step = t; }); console.log('e2e (solo descubre): OK'); return; }
     if (process.env.E2E_ONLY === 'visual') {
       for (const vp of [{ width: 360, height: 780 }, { width: 390, height: 844 }]) for (const cs of ['light', 'dark']) { step = 'revisión visual ' + vp.width + ' px, tema ' + cs; await visualPass(browser, vp, cs); }
@@ -3094,6 +3215,8 @@ async function main() {
       }
     }
     await cdnScenarios(browser, (t) => { step = t; });
+
+    await informeScenarios(browser, (t) => { step = t; });
     console.log('e2e: OK');
   } catch (e) {
     console.error('e2e: FALLÓ en «' + step + '»');

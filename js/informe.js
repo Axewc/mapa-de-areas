@@ -222,7 +222,7 @@
     if (nombre) portada.push({ text: 'Preparado para ' + nombre, style: 'portadaDato' });
     portada.push({ text: fechaLarga(datos.hoy), style: 'portadaDato' });
     portada.push({ text: 'Cuestionario «' + set.name + '», versión 3 · Mapa de áreas', style: 'portadaDato' });
-    c.push({ id: 'portada', stack: portada, margin: [0, 40, 0, 24] });
+    c.push({ id: 'portada', stack: portada, margin: [0, 16, 0, 16] });
 
     // ---- Resumen ----
     var pct = function (r) { return r.pct + '%'; };
@@ -246,7 +246,7 @@
     var fig1 = radarSvg({
       ejes: keys.map(function (k) { return AREAS[k].name; }),
       series: [{ valores: keys.map(function (k) { return pctArea[k]; }), trazo: 'solido', color: COLOR.tu, relleno: COLOR.tu }],
-      tam: 200, fuente: 10, texto: COLOR.texto, rejilla: COLOR.rejilla,
+      tam: 168, fuente: 10, texto: COLOR.texto, rejilla: COLOR.rejilla,
       etiqueta: 'Afinidad con las nueve áreas'
     });
     var fig2 = radarSvg({
@@ -255,19 +255,31 @@
         { valores: mine.map(function (m) { return m.pct; }), trazo: 'solido', color: COLOR.tu, relleno: COLOR.tu },
         { valores: prof1.map(function (m) { return m.pct; }), trazo: 'discontinuo', color: COLOR.area }
       ],
-      tam: 180, fuente: 10, texto: COLOR.texto, rejilla: COLOR.rejilla,
+      tam: 110, fuente: 13, texto: COLOR.texto, rejilla: COLOR.rejilla,
       etiqueta: 'Tus rasgos y el perfil típico de ' + a1.name
     });
-    c.push({ id: 's1', pageBreak: 'before', stack: [
-      h1('1. Resultados'),
-      { svg: fig1, width: 290, alignment: 'center' },
-      { text: 'Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.', style: 'pie' },
-      p('Cada eje es un área. Tus tres primeras son ' + a1.name + ' (' + pct(ranked[0]) + '), ' + a2.name + ' (' + pct(ranked[1]) + ') y ' +
+    // Sin salto forzado: la sección 1 sigue al resumen. Las dos figuras van lado a lado, cada una con su pie, y el título
+    // pegado a ellas; los párrafos de lectura van debajo. La figura 1 tiene etiquetas más largas y lleva la columna ancha.
+    // Con nueve ejes, el radio debe ser al menos unas 9 veces el tamaño de letra para que las etiquetas de arriba no se
+    // encimen (tam 168, fuente 10). En el papel, las etiquetas quedan cerca de 6.7 pt (figura 1) y 6.9 pt (figura 2).
+    c.push({ id: 's1', stack: [
+      { stack: [
+        h1('1. Resultados'),
+        { columns: [
+          { width: 280, stack: [
+            { svg: fig1, width: 280, alignment: 'center' },
+            { text: 'Figura 1. Afinidad con las nueve áreas: para cada área, el porcentaje de sus puntos posibles que sumaron tus respuestas.', style: 'pie' }
+          ] },
+          { width: '*', stack: [
+            { svg: fig2, width: 176, alignment: 'center' },
+            { text: 'Figura 2. Tus seis rasgos de estilo de trabajo frente al perfil típico de ' + a1.name + '.', style: 'pie' },
+            { text: 'Línea continua: tus respuestas. Línea discontinua: perfil típico de ' + a1.name + '.', style: 'leyenda' }
+          ] }
+        ], columnGap: 14 }
+      ], unbreakable: true },
+      p('Figura 1. Cada eje es un área. Tus tres primeras son ' + a1.name + ' (' + pct(ranked[0]) + '), ' + a2.name + ' (' + pct(ranked[1]) + ') y ' +
         a3.name + ' (' + pct(ranked[2]) + '). Un valor alto no es una calificación: dice que elegiste opciones parecidas a lo que se hace en esa área.'),
-      { svg: fig2, width: 260, alignment: 'center' },
-      { text: 'Figura 2. Tus seis rasgos de estilo de trabajo frente al perfil típico de ' + a1.name + '.', style: 'pie' },
-      { text: 'Línea continua: tus respuestas. Línea discontinua: perfil típico de ' + a1.name + '.', style: 'leyenda' },
-      p(lectura[1] + ' ' + lectura[2] + ' El perfil típico es el que sale de elegir, en cada pregunta, la opción que más acerca a esa área; ' +
+      p('Figura 2. ' + lectura[1] + ' ' + lectura[2] + ' El perfil típico es el que sale de elegir, en cada pregunta, la opción que más acerca a esa área; ' +
         'compararte con él muestra en qué se parece tu forma de trabajar a la del área, no si te falta algo.')
     ] });
 
@@ -283,8 +295,10 @@
       var lineaA1 = D.lineForArea(k1, LINEAS);
       var lo = lineaA1 ? lineaPorId(LINEAS, lineaA1) : null;
       if (lo && lo.asks && lo.asks.length) {
-        s2.push(p('Lo que pide la vacante sugerida, ' + nombreLinea(lo) + ':'));
-        s2.push({ ul: lo.asks.slice(), style: 'lista' });
+        // En un párrafo, una frase tras otra (cada una ya termina en punto y empieza con mayúscula, que puede ser un
+        // nombre propio como Excel o Python): en lista ocupaban varios renglones más.
+        s2.push(p('Lo que pide la vacante sugerida, ' + nombreLinea(lo) + ': ' +
+          lo.asks.map(function (x) { return sinPunto(x) + '.'; }).join(' ')));
       }
     }
     sec2('2.6 Lo que suele cansar', pf.cansa);
@@ -295,15 +309,16 @@
 
     // ---- 3. Tus respuestas comentadas ----
     var why = D.whyAnswers(set, answers, k1);
-    var s3 = [h1('3. Tus respuestas comentadas'),
+    var s3 = [{ text: '3. Tus respuestas comentadas', style: 'h1', id: 'h-s3', headlineLevel: 1 },
       p('Para cada pregunta, la opción que elegiste y lo que suele indicar. La lectura describe esa elección, no a ti; ' +
         'las marcadas con «(por qué te salió)» son las que más te acercaron a ' + a1.name + '.')];
     set.qs.forEach(function (q, i) {
       var o = q.opts[answers[i]];
+      // La respuesta y su lectura van en un mismo párrafo: ahorra una línea por pregunta.
       var resp = [{ text: 'Tu respuesta: ' }, { text: o ? o.t : 'Sin respuesta', bold: true }];
       if (why.indexOf(i) !== -1) resp.push({ text: ' (por qué te salió)', italics: true });
+      if (o && o.c) resp.push({ text: '. ' + o.c });
       var e = [{ text: (i + 1) + '. ' + q.q, italics: true }, { text: resp }];
-      if (o && o.c) e.push({ text: o.c });
       s3.push({ id: 'r' + (i + 1), stack: e, style: 'respuesta', unbreakable: true });
     });
     c.push({ id: 's3', stack: s3 });
@@ -327,8 +342,7 @@
       ]);
     });
     c.push({ id: 's4', stack: [
-      h1('4. Tus tres áreas'),
-      { table: { headerRows: 1, widths: ['22%', '11%', '17%', '25%', '25%'], body: body }, layout: 'lightHorizontalLines', style: 'tabla' },
+      { stack: [h1('4. Tus tres áreas'), { table: { headerRows: 1, dontBreakRows: true, widths: ['21%', '12%', '17%', '25%', '25%'], body: body }, layout: 'lightHorizontalLines', style: 'tabla' }], unbreakable: true },
       { text: 'El rasgo más pedido es el más alto en el perfil típico del área. Los proyectos vienen de la ficha del área en el sitio.', style: 'nota' }
     ] });
 
@@ -347,25 +361,28 @@
       var items = est.map(function (st) {
         var s = D.stationStatus(state, st);
         if (s !== 'Sin empezar') algo = true;
-        return { text: [st.name + ': ', { text: s, bold: s === 'Vista' }] };
+        return [st.name + ': ', { text: s, bold: s === 'Vista' }];
       });
       s5.push(p(algo ? 'Tu avance en sus estaciones del mapa:' :
         'Sus estaciones en el mapa, en orden de estudio. Como aún no empiezas esta línea, el plan arranca por las primeras:'));
-      s5.push({ ul: items, style: 'lista' });
+      // En un solo párrafo, separadas por «·»: la lista de cinco renglones cortos ocupaba demasiado.
+      s5.push({ text: items.reduce(function (acc, x, j) { return acc.concat(j ? [' · '] : [], x); }, []).concat('.'), style: 'p' });
     } else {
       s5.push(p('Por ahora no hay vacantes para tus áreas.'));
     }
     var plan = D.informePlan(state, refObj, ranked, AREAS, ESTACIONES);
-    s5.push(h2('5.2 Plan de 30, 60 y 90 días'));
-    [['A 30 días', plan.d30], ['A 60 días', plan.d60], ['A 90 días', plan.d90]].forEach(function (x) {
-      if (!x[1].length) return;
-      s5.push({ text: x[0], style: 'h3' });
-      s5.push({ ul: x[1].slice(), style: 'lista' });
-    });
+    // Los tres plazos lado a lado, en una tabla sin rayas: cabe en un tercio de página.
+    var cols = [['A 30 días', plan.d30], ['A 60 días', plan.d60], ['A 90 días', plan.d90]].filter(function (x) { return x[1].length; });
+    if (cols.length) {
+      s5.push({ stack: [h2('5.2 Plan de 30, 60 y 90 días'), { table: {
+        widths: cols.map(function () { return '*'; }),
+        body: [cols.map(function (x) { return { text: x[0], style: 'h3' }; }), cols.map(function (x) { return { ul: x[1].slice(), style: 'planLista' }; })]
+      }, layout: 'noBorders' }], unbreakable: true });
+    }
     c.push({ id: 's5', stack: s5 });
 
     // ---- 6. Para la conversación con tu tutor ----
-    c.push({ id: 's6', stack: [
+    c.push({ id: 's6', unbreakable: true, stack: [
       h1('6. Para la conversación con tu tutor'),
       p('Preguntas para llevar a la plática. No tienen respuesta correcta; sirven para empezar.'),
       { ol: D.tutorQuestions(ranked, gap, refObj, AREAS, RASGOS), style: 'lista' }
@@ -402,18 +419,30 @@
         return { text: 'Mapa de áreas · Informe de orientación · página ' + current + ' de ' + count, style: 'pie', alignment: 'center', margin: [71, 24, 71, 0] };
       },
       content: c,
+      // El título de la sección 3 y su párrafo de entrada no se quedan solos al pie: si la primera respuesta (bloque
+      // irrompible de hasta unos 80 pt) no cabe en la misma página, el título pasa a la siguiente. pdfmake anota el
+      // inicio de un bloque irrompible antes de moverlo, así que no basta con ver si r1 está en la página: se mira
+      // dónde empieza (verticalRatio: fracción de la altura útil ya ocupada).
+      pageBreakBefore: function (node, siguientes) {
+        if (node.id !== 'h-s3') return false;
+        for (var i = 0; i < siguientes.length; i++) {
+          if (siguientes[i].id === 'r1') return siguientes[i].startPosition.verticalRatio > 0.85;
+        }
+        return true;
+      },
       styles: {
         titulo: { fontSize: 22, bold: true, lineHeight: 1.15, margin: [0, 0, 0, 12] },
         portadaDato: { fontSize: 11, margin: [0, 0, 0, 2] },
-        h1: { fontSize: 14, bold: true, lineHeight: 1.2, margin: [0, 12, 0, 6] },
-        h2: { fontSize: 11, bold: true, margin: [0, 6, 0, 2] },
+        h1: { fontSize: 14, bold: true, lineHeight: 1.2, margin: [0, 10, 0, 4] },
+        h2: { fontSize: 11, bold: true, margin: [0, 4, 0, 1] },
         h3: { italics: true, margin: [0, 4, 0, 1] },
-        p: { margin: [0, 0, 0, 5] },
+        p: { margin: [0, 0, 0, 4] },
         pie: { fontSize: 9, italics: true, margin: [0, 2, 0, 4] },
         leyenda: { fontSize: 9, margin: [0, 0, 0, 6] },
         nota: { fontSize: 9, margin: [0, 2, 0, 4] },
-        lista: { margin: [0, 0, 0, 5] },
-        respuesta: { margin: [0, 0, 0, 6] },
+        lista: { margin: [0, 0, 0, 4] },
+        planLista: { fontSize: 9.5, lineHeight: 1.25 },
+        respuesta: { margin: [0, 0, 0, 4] },
         tabla: { fontSize: 9, lineHeight: 1.2, margin: [0, 0, 0, 4] },
         th: { bold: true },
         ref: { fontSize: 9.5, margin: [0, 0, 0, 4] }
@@ -421,13 +450,90 @@
     };
   }
 
+  // ---------- Carga bajo demanda y descarga ----------
+  var PDFMAKE_SRC = 'vendor/pdfmake/pdfmake.min.js';
+  var FUENTES = { normal: 'SourceSerif4-Regular.ttf', italics: 'SourceSerif4-It.ttf', bold: 'SourceSerif4-Semibold.ttf', bolditalics: 'SourceSerif4-SemiboldIt.ttf' };
+  var cargando = null;
+
+  function inyectarScript() {
+    return new Promise(function (ok, mal) {
+      if (window.pdfMake && window.pdfMake.createPdf) { ok(); return; }
+      var s = document.querySelector('script[src="' + PDFMAKE_SRC + '"]');
+      if (!s) {
+        s = document.createElement('script');
+        s.src = PDFMAKE_SRC;
+        s.async = true;
+        document.head.appendChild(s);
+      }
+      s.addEventListener('load', function () { ok(); });
+      s.addEventListener('error', function () {
+        if (s.parentNode) s.parentNode.removeChild(s); // así otro intento vuelve a pedirlo
+        mal(new Error('No se pudo cargar pdfmake'));
+      });
+    });
+  }
+
+  function bajarFuente(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('No se pudo bajar ' + url);
+      return r.arrayBuffer();
+    });
+  }
+
+  // -> Promise<pdfMake>. Un solo <script> aunque se llame varias veces; si falla, se olvida para permitir otro intento.
+  // pdfMake.fonts lleva las URL absolutas de vendor/fonts/. Las fuentes se bajan aquí y se dejan en pdfMake.vfs con esa
+  // misma URL como nombre: pdfmake 0.2.20 ya no las pide, y un fallo de red rechaza esta promesa en lugar de perderse
+  // dentro de pdfmake (que no avisa a quien llamó a download).
+  function cargarPdfmake() {
+    if (cargando) return cargando;
+    cargando = inyectarScript().then(function () {
+      var fonts = {}, urls = [], k;
+      for (k in FUENTES) {
+        fonts[k] = new URL('vendor/fonts/' + FUENTES[k], document.baseURI).href;
+        urls.push(fonts[k]);
+      }
+      return Promise.all(urls.map(bajarFuente)).then(function (bufs) {
+        var pm = window.pdfMake, vfs = pm.vfs || {};
+        for (var i = 0; i < urls.length; i++) vfs[urls[i]] = new Uint8Array(bufs[i]);
+        pm.vfs = vfs;
+        pm.fonts = { SourceSerif: fonts };
+        return pm;
+      });
+    });
+    cargando.then(null, function () { cargando = null; });
+    return cargando;
+  }
+
+  // Carga pdfmake, arma el informe y lo descarga como informe-mapa-de-areas-AAAA-MM-DD.pdf. Se rechaza si algo falla,
+  // también si el error ocurre dentro de pdfmake después de llamar a download (sale como promesa rechazada sin atender).
+  function descargarInforme(datos) {
+    return cargarPdfmake().then(function (pm) {
+      return new Promise(function (ok, mal) {
+        function fin(e) {
+          window.removeEventListener('unhandledrejection', alFallar);
+          if (e) mal(e); else ok();
+        }
+        function alFallar(ev) { ev.preventDefault(); fin(ev.reason || new Error('pdfmake falló')); }
+        window.addEventListener('unhandledrejection', alFallar);
+        try {
+          pm.createPdf(informeDoc(datos)).download(nombreArchivo(datos.hoy), function () { fin(); });
+        } catch (e) {
+          fin(e);
+        }
+      });
+    });
+  }
+
   INF.radarSvg = radarSvg;
   INF.informeDoc = informeDoc;
   INF.nombreLimpio = nombreLimpio;
   INF.nombreArchivo = nombreArchivo;
+  INF.cargarPdfmake = cargarPdfmake;
+  INF.descargarInforme = descargarInforme;
   if (typeof module !== 'undefined') module.exports = INF;
   else {
     var g = typeof window !== 'undefined' ? window : this;
     g.radarSvg = radarSvg; g.informeDoc = informeDoc; g.nombreLimpio = nombreLimpio; g.nombreArchivo = nombreArchivo;
+    g.cargarPdfmake = cargarPdfmake; g.descargarInforme = descargarInforme;
   }
 })();

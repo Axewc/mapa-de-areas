@@ -761,7 +761,8 @@ function rasgoName(rasgos, key) {
   return key;
 }
 
-function pctOf(list, key) {
+// (No se llama pctOf: ese nombre global ya es de pantallas-estudio.js y en el navegador lo pisaría.)
+function traitPct(list, key) {
   for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].pct;
   return 0;
 }
@@ -770,7 +771,7 @@ function pctOf(list, key) {
 function traitGap(mine, area) {
   var best = null;
   for (var i = 0; i < mine.length; i++) {
-    var d = pctOf(area, mine[i].key) - mine[i].pct;
+    var d = traitPct(area, mine[i].key) - mine[i].pct;
     if (d > 25 && (best === null || d > best.diff)) best = { key: mine[i].key, diff: d };
   }
   return best;
