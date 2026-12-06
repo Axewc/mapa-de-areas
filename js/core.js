@@ -756,8 +756,9 @@ function suggestLine(ranked, lines) {
 }
 
 // ---------- Reglas del informe ----------
-function rasgoName(rasgos, key) {
-  for (var i = 0; i < rasgos.length; i++) if (rasgos[i].key === key) return rasgos[i].nom;
+// campo: 'nom' (en minúsculas, para frases; por omisión) o 'name' (el nombre del eje).
+function rasgoName(rasgos, key, campo) {
+  for (var i = 0; i < rasgos.length; i++) if (rasgos[i].key === key) return rasgos[i][campo || 'nom'];
   return key;
 }
 
@@ -957,7 +958,7 @@ function adminCompare(a, b) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  traitHighlights: traitHighlights,
+  traitHighlights: traitHighlights, rasgoName: rasgoName,
   adminRow: adminRow, adminCompare: adminCompare,
   BOX_DAYS: BOX_DAYS, BOX_WEIGHT: BOX_WEIGHT, todayYmd: todayYmd, addDays: addDays,
   emptyState: emptyState, validState: validState, itemIds: itemIds, getQuestion: getQuestion,

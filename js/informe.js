@@ -12,10 +12,11 @@
   var OBJETIVO = 18, MAX_LINEAS = 3;
 
   // Parte una etiqueta de más de 14 caracteres en 2 o 3 líneas equilibradas,
-  // cortando solo en espacios y sin truncar nada.
-  function partir(txt) {
+  // cortando solo en espacios y sin truncar nada. Con tope (pantalla): el menor número de renglones equilibrados en
+  // que ninguno pasa de tope caracteres (o de la palabra más larga, si es mayor), sin límite de renglones.
+  function partir(txt, tope) {
     txt = String(txt);
-    if (txt.length <= 14) return [txt];
+    if (txt.length <= (tope || 14)) return [txt];
     var pal = txt.split(' '), n = pal.length;
     var k = Math.min(MAX_LINEAS, Math.max(2, Math.ceil(txt.length / OBJETIVO)), n);
     if (n < 2) return [txt];
@@ -37,28 +38,23 @@
       memo[key] = res;
       return res;
     };
+    if (tope) {
+      var meta = tope;
+      pal.forEach(function (w) { if (w.length > meta) meta = w.length; });
+      for (k = 2; k < n && mejor(0, k).max > meta; k++);
+    }
     var cortes = mejor(0, k).cortes, out = [], ini = 0, c;
     for (c = 0; c < cortes.length; c++) { out.push(pal.slice(ini, cortes[c]).join(' ')); ini = cortes[c]; }
     out.push(pal.slice(ini).join(' '));
     return out;
   }
 
-  // Reparte las palabras en renglones de hasta n caracteres (una palabra más larga va sola en su renglón).
-  function envolver(txt, n) {
-    var out = [], cur = '';
-    String(txt).split(' ').forEach(function (w) {
-      if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w;
-    });
-    out.push(cur);
-    return out;
-  }
-
-  // Opciones solo para la pantalla: o.linea (caracteres por renglón de las etiquetas, con envolver) y o.ajustado
+  // Opciones solo para la pantalla: o.linea (tope de caracteres por renglón de las etiquetas, con partir) y o.ajustado
   // (el lienzo se ciñe a lo que ocupa cada etiqueta, en vez de dejar el margen de la más larga en los cuatro lados).
   function radarSvg(o) {
     var ejes = o.ejes, n = ejes.length, series = o.series || [];
     var R = o.tam / 2, f = o.fuente || 11, ct = o.texto || 'currentColor', cg = o.rejilla || '#999999', lh = f * 1.2, gap = 6;
-    var lineas = ejes.map(function (t) { return o.linea ? envolver(t, o.linea) : partir(t); });
+    var lineas = ejes.map(function (t) { return partir(t, o.linea); });
     var maxLen = 0;
     lineas.forEach(function (ls) { ls.forEach(function (l) { if (l.length > maxLen) maxLen = l.length; }); });
     var mx = maxLen * 0.55 * f + gap + 4;
@@ -521,14 +517,17 @@
   var PDFMAKE_SRC = 'vendor/pdfmake/pdfmake.min.js';
   var FUENTES = { normal: 'SourceSerif4-Regular.ttf', italics: 'SourceSerif4-It.ttf', bold: 'SourceSerif4-Semibold.ttf', bolditalics: 'SourceSerif4-SemiboldIt.ttf' };
   var cargando = null;
+  var colgadas = 0; // cargas de pdfmake que vencieron sin load ni error
 
   function inyectarScript() {
     return new Promise(function (ok, mal) {
       if (window.pdfMake && window.pdfMake.createPdf) { ok(); return; }
-      var s = document.querySelector('script[src="' + PDFMAKE_SRC + '"]');
+      var s = document.querySelector('script[data-pdfmake]');
       if (!s) {
         s = document.createElement('script');
-        s.src = PDFMAKE_SRC;
+        // Tras una carga colgada, otra dirección: el navegador uniría la nueva petición a la que sigue sin responder.
+        s.src = PDFMAKE_SRC + (colgadas ? '?r=' + colgadas : '');
+        s.setAttribute('data-pdfmake', '');
         s.async = true;
         document.head.appendChild(s);
       }
@@ -551,15 +550,29 @@
   // pdfMake.fonts lleva las URL absolutas de vendor/fonts/. Las fuentes se bajan aquí y se dejan en pdfMake.vfs con esa
   // misma URL como nombre: pdfmake 0.2.20 ya no las pide, y un fallo de red rechaza esta promesa en lugar de perderse
   // dentro de pdfmake (que no avisa a quien llamó a download).
+  // Si el <script> o las fuentes no responden (ni load ni error), la carga se rechaza a los cargarPdfmake.esperaMs (60 s)
+  // y se quita el <script> colgado: así descargarInforme también termina, y el siguiente intento pide el script y las
+  // fuentes con otra dirección (?r=N), porque el navegador uniría la petición nueva a la que sigue colgada.
   function cargarPdfmake() {
     if (cargando) return cargando;
-    cargando = inyectarScript().then(function () {
+    var reloj;
+    var limite = new Promise(function (ok, mal) {
+      reloj = setTimeout(function () {
+        if (!(window.pdfMake && window.pdfMake.createPdf)) {
+          var s = document.querySelector('script[data-pdfmake]');
+          if (s && s.parentNode) s.parentNode.removeChild(s);
+        }
+        colgadas++; // también si lo colgado eran las fuentes
+        mal(new Error('pdfmake no cargó a tiempo'));
+      }, cargarPdfmake.esperaMs);
+    });
+    var carga = inyectarScript().then(function () {
       var fonts = {}, urls = [], k;
       for (k in FUENTES) {
         fonts[k] = new URL('vendor/fonts/' + FUENTES[k], document.baseURI).href;
         urls.push(fonts[k]);
       }
-      return Promise.all(urls.map(bajarFuente)).then(function (bufs) {
+      return Promise.all(urls.map(function (u) { return bajarFuente(colgadas ? u + '?r=' + colgadas : u); })).then(function (bufs) {
         var pm = window.pdfMake, vfs = pm.vfs || {};
         for (var i = 0; i < urls.length; i++) vfs[urls[i]] = new Uint8Array(bufs[i]);
         pm.vfs = vfs;
@@ -567,9 +580,12 @@
         return pm;
       });
     });
-    cargando.then(null, function () { cargando = null; });
-    return cargando;
+    carga.then(function () { clearTimeout(reloj); }, function () { clearTimeout(reloj); });
+    var esta = cargando = Promise.race([carga, limite]);
+    esta.then(null, function () { if (cargando === esta) cargando = null; });
+    return esta;
   }
+  cargarPdfmake.esperaMs = 60000;
 
   // ¿El rechazo sin atender viene de pdfmake? pdfmake 0.2 lanza cadenas ('File ... not found in virtual file system') o
   // errores cuya pila pasa por pdfmake.min.js; los de otras partes de la página no cuentan.
@@ -580,7 +596,8 @@
 
   // Carga pdfmake, arma el informe y lo descarga como informe-mapa-de-areas-AAAA-MM-DD.pdf. Siempre termina:
   // se rechaza si algo falla, también si el error ocurre dentro de pdfmake después de llamar a download (sale como
-  // promesa rechazada sin atender) o si pdfmake no avisa en descargarInforme.esperaMs (30 s).
+  // promesa rechazada sin atender) o si pdfmake no avisa en descargarInforme.esperaMs (30 s). Una carga colgada la
+  // corta cargarPdfmake.esperaMs (60 s, aparte: bajar 1.6 MB en una red lenta puede tardar).
   function descargarInforme(datos) {
     return cargarPdfmake().then(function (pm) {
       return new Promise(function (ok, mal) {

@@ -160,11 +160,24 @@ test('radarSvg ajustado (pantalla): renglones de linea caracteres, lienzo ceñid
   const ancho = (s) => Number(/viewBox="0 0 ([\d.]+) /.exec(s)[1]);
   assert.ok(ancho(aj) < ancho(normal), ancho(aj) + ' < ' + ancho(normal));
   assert.ok(ancho(aj) <= 282, 'cabe a 320 px con etiquetas de 12: ' + ancho(aj));
-  // Renglones: hasta 11 caracteres, salvo una palabra sola más larga; ningún texto se pierde.
-  const textos = [...aj.matchAll(/<text [^>]*>(.*?)<\/text>/g)].map((m) => [...m[1].matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((t) => t[1]));
-  textos.forEach((ls, i) => {
+  // Renglones: hasta 11 caracteres o la palabra más larga de la etiqueta; ningún texto se pierde.
+  const tspans = (svg) => [...svg.matchAll(/<text [^>]*>(.*?)<\/text>/g)].map((m) => [...m[1].matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((t) => t[1]));
+  tspans(aj).forEach((ls, i) => {
     assert.equal(ls.join(' '), ejes[i]);
-    ls.forEach((l) => assert.ok(l.length <= 11 || !l.includes(' '), l));
+    const tope = Math.max(11, ...ejes[i].split(' ').map((w) => w.length));
+    ls.forEach((l) => assert.ok(l.length <= tope, l));
+  });
+  // Renglones equilibrados: sin una palabra corta sola («Calma ante la / incertidumbre», no «Calma ante / la / …»).
+  const r6 = tspans(radarSvg({ ejes: SEIS, series: [], tam: 130, fuente: 12, linea: 11, ajustado: true, etiqueta: 'x' }));
+  assert.deepEqual(r6[SEIS.indexOf('Calma ante la incertidumbre')], ['Calma ante la', 'incertidumbre']);
+  r6.forEach((ls) => { if (ls.length > 1) ls.forEach((l) => assert.ok(l.length > 3, 'renglón suelto: ' + ls.join(' / '))); });
+});
+
+test('AREAS: cada área tiene un nombre corto para la telaraña en pantalla', () => {
+  Object.keys(AREAS).forEach((k) => {
+    assert.equal(typeof AREAS[k].corto, 'string', k);
+    assert.ok(AREAS[k].corto.trim().length > 0, k);
+    assert.ok(AREAS[k].corto.length < AREAS[k].name.length || AREAS[k].corto === AREAS[k].name, k);
   });
 });
 

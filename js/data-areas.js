@@ -1,7 +1,8 @@
-// Datos y lógica pura: AREAS, SETS, GLOSS (glosario de todo el sitio), MAXP, scoreAnswers, RASGOS, MAXR, traitScores, areaTraitProfile.
+// Datos y lógica pura: AREAS (corto: nombre breve para las etiquetas de la telaraña en pantalla), SETS, GLOSS (glosario de todo el sitio), MAXP, scoreAnswers, RASGOS, MAXR, traitScores, areaTraitProfile.
 var AREAS = {
   "dat": {
     "name": "Analítica e ingeniería de datos",
+    "corto": "Datos",
     "short": "Reúnes datos de sistemas distintos, los limpias, los modelas en bases de datos y armas tableros para que una empresa decida con ellos.",
     "ask": "¿Qué parte de tu semana se va en limpiar datos y cuánta en analizarlos?",
     "courses": "Bases de datos, Estructuras de datos, Estadística.",
@@ -25,6 +26,7 @@ var AREAS = {
   },
   "ml": {
     "name": "Ciencia de datos y aprendizaje automático",
+    "corto": "Aprendizaje automático",
     "short": "Entrenas y evalúas modelos que predicen o clasifican, y verificas que sigan funcionando fuera del cuaderno donde nacieron.",
     "ask": "¿Cuánto de tu trabajo es modelar y cuánto es conseguir buenos datos y llevar el modelo a producción?",
     "courses": "Probabilidad, Álgebra lineal, Inteligencia artificial, Estadística.",
@@ -48,6 +50,7 @@ var AREAS = {
   },
   "bak": {
     "name": "Desarrollo backend",
+    "corto": "Backend",
     "short": "Construyes lo que no se ve: APIs, reglas de negocio y bases de datos, cuidando que la aplicación responda rápido y sin errores.",
     "ask": "¿Cómo deciden en tu equipo qué se arregla primero cuando algo falla en producción?",
     "courses": "Estructuras de datos, Ingeniería de software, Bases de datos, Sistemas operativos.",
@@ -71,6 +74,7 @@ var AREAS = {
   },
   "web": {
     "name": "Desarrollo full-stack y producto",
+    "corto": "Producto",
     "short": "Conviertes una idea en una aplicación que alguien usa: interfaz, lógica y despliegue, cuidando cómo se siente usarla.",
     "ask": "¿Quién decide qué se construye y cómo saben si funcionó?",
     "courses": "Ingeniería de software, Bases de datos.",
@@ -94,6 +98,7 @@ var AREAS = {
   },
   "rsk": {
     "name": "Riesgos, seguros y finanzas cuantitativas",
+    "corto": "Riesgos",
     "short": "Usas probabilidad y programación para estimar pérdidas posibles, como lo que costaría un sismo o un huracán a una aseguradora, y ayudas a decidir cuánto riesgo se acepta y a qué precio.",
     "ask": "¿Cómo le explican el modelo a un comité que no es técnico?",
     "courses": "Probabilidad, Estadística, Simulación, Bases de datos.",
@@ -117,6 +122,7 @@ var AREAS = {
   },
   "con": {
     "name": "Consultoría tecnológica",
+    "corto": "Consultoría",
     "short": "Entras a empresas distintas, entiendes su problema, propones una solución técnica y la implementas o la coordinas. Aprendes rápido de muchos sectores.",
     "ask": "¿Cuánto cambia tu proyecto cada seis meses y cuánto puedes elegir tú?",
     "courses": "Ingeniería de software, Bases de datos, Redes de computadoras.",
@@ -140,6 +146,7 @@ var AREAS = {
   },
   "sec": {
     "name": "Ciberseguridad",
+    "corto": "Seguridad",
     "short": "Piensas como atacante para proteger sistemas: buscas vulnerabilidades, revisas configuraciones y ayudas a responder cuando algo sale mal.",
     "ask": "¿Qué parte del trabajo es ofensiva y qué parte es monitoreo y documentación?",
     "courses": "Redes de computadoras, Sistemas operativos, optativas de criptografía.",
@@ -163,6 +170,7 @@ var AREAS = {
   },
   "inf": {
     "name": "Infraestructura, nube y DevOps",
+    "corto": "Infraestructura",
     "short": "Haces que el software corra de forma estable: servidores, contenedores, despliegues automáticos, monitoreo y costos en la nube.",
     "ask": "¿Con qué frecuencia tiene el equipo guardias o alertas fuera de horario?",
     "courses": "Sistemas operativos, Redes de computadoras.",
@@ -186,6 +194,7 @@ var AREAS = {
   },
   "inv": {
     "name": "Investigación y posgrado",
+    "corto": "Investigación",
     "short": "Haces preguntas que todavía no tienen respuesta, diseñas experimentos o demostraciones y publicas. El camino suele pasar por la tesis y una maestría.",
     "ask": "¿Cómo entraste a tu grupo de investigación y cómo se financió tu posgrado?",
     "courses": "Las materias donde quisiste saber más allá del temario.",

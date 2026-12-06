@@ -2675,7 +2675,8 @@ async function informeBloque(browser, url, setStep) {
   }));
   assert.equal(figs.length, 2, 'dos telarañas en «Ver detalle»');
   figs.forEach((f) => { assert.ok(f.ok, 'SVG bien formado'); assert.equal(f.role, 'img'); assert.match(f.label, /%/, 'aria-label con cifras: ' + f.label); });
-  assert.deepEqual(figs[0].ejes.map((t) => t.replace(/\s+/g, '')), Object.keys(AREAS).map((k) => AREAS[k].name.replace(/\s+/g, '')), 'ejes con los nombres de las áreas');
+  assert.deepEqual(figs[0].ejes.map((t) => t.replace(/\s+/g, '')), Object.keys(AREAS).map((k) => AREAS[k].corto.replace(/\s+/g, '')), 'ejes con los nombres cortos de las áreas');
+  assert.ok(Object.keys(AREAS).every((k) => figs[0].label.includes(AREAS[k].name)), 'el aria-label lleva los nombres completos');
   assert.deepEqual(figs[1].ejes.map((t) => t.replace(/\s+/g, '')), RASGOS.map((r) => r.name.replace(/\s+/g, '')), 'ejes con los nombres de los rasgos');
   assert.equal(await page.textContent('#more-figs-h'), 'Tus telarañas');
   assert.ok(await page.evaluate(() => { const t = document.getElementById('informe-telas'); return !!(t.compareDocumentPosition(document.getElementById('more-bars-h')) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'las telarañas van antes de las barras');
@@ -2718,8 +2719,10 @@ async function informeBloque(browser, url, setStep) {
   setStep('informe: doble clic rápido da una sola descarga');
   let bajadas = 0;
   page.on('download', () => { bajadas++; });
+  await vigilarEstado(page);
   await page.dblclick('#informe-descargar');
-  await page.waitForTimeout(3000);
+  await page.waitForFunction((t) => window.__estados.some((e) => e.t === t), ESTADOS_INFORME.listo, { timeout: 30000 });
+  await page.waitForTimeout(300); // por si un segundo clic hubiera pedido otra descarga
   assert.equal(bajadas, 1, 'un doble clic descarga una vez');
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -2770,6 +2773,7 @@ async function informeBloque(browser, url, setStep) {
         });
       });
       const tu = svgs[1].querySelector('polygon');
+      const diam = svgs.map((x, i) => 2 * x.querySelector('circle:last-of-type').r.baseVal.value * r[i].width / x.viewBox.baseVal.width);
       const solapes = [];
       svgs.forEach((x) => {
         const bs = Array.from(x.querySelectorAll('text'), (t) => ({ t: t.textContent, b: t.getBoundingClientRect() }));
@@ -2778,7 +2782,7 @@ async function informeBloque(browser, url, setStep) {
           if (a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom) solapes.push(bs[i].t + ' / ' + bs[j].t);
         }
       });
-      return { top2: r[1].top, bottom1: r[0].bottom, textos, solapes, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
+      return { top2: r[1].top, bottom1: r[0].bottom, textos, solapes, diam, stroke: getComputedStyle(tu).stroke, bg: getComputedStyle(document.body).backgroundColor };
     });
     assert.ok(m.top2 > m.bottom1, 'a ' + width + ' px las telarañas se apilan');
     assert.deepEqual(m.solapes, [], 'etiquetas encimadas a ' + width);
@@ -2793,7 +2797,7 @@ async function informeBloque(browser, url, setStep) {
       const bb = await v.page.evaluate(() => { const r = document.getElementById('informe-telas').getBoundingClientRect(); return { y: r.top + scrollY, h: r.height }; });
       await v.page.screenshot({ path: path.join(SHOTS, 'telas-' + width + '-' + cs + '.png'), fullPage: true, clip: { x: 0, y: bb.y - 8, width, height: bb.h + 16 }, animations: 'disabled' });
     }
-    console.log('  telarañas a ' + width + ' px: etiquetas de ' + Math.min(...m.textos.flat().map((t) => t.px)).toFixed(1) + ' px o más');
+    if (cs === 'light') console.log('  telarañas a ' + width + ' px: etiquetas de ' + Math.min(...m.textos.flat().map((t) => t.px)).toFixed(1) + ' px o más; diámetros ' + m.diam.map((d) => Math.round(d)).join(' y ') + ' px');
     assert.deepEqual(v.errors, []);
     await c.close();
   }
@@ -2890,6 +2894,22 @@ async function informeScenarios(browser, setStep) {
       pm.createPdf = () => ({ download() {} }); // nunca llama de vuelta
     }));
     assert.equal(await intentoInforme(t.page), 'rechazada', 'se rechaza por tiempo');
+
+    setStep('informe: si el script de pdfmake se cuelga (sin load ni error), descargarInforme se rechaza y se puede reintentar');
+    const ctxH = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const h = await openHome(ctxH, { url, quiz: quizFor(keysFor('bak')) });
+    await h.page.waitForSelector('#s-result:not([hidden])');
+    const colgado = () => {}; // nunca responde
+    await h.page.route(/vendor\/pdfmake/, colgado);
+    await h.page.evaluate(() => { cargarPdfmake.esperaMs = 500; });
+    assert.equal(await intentoInforme(h.page), 'rechazada', 'la carga colgada termina en rechazo');
+    assert.equal(await h.page.locator('script[src*="vendor/pdfmake"]').count(), 0, 'el script colgado se quita');
+    await h.page.unroute(/vendor\/pdfmake/, colgado);
+    await h.page.evaluate(() => { cargarPdfmake.esperaMs = 60000; });
+    const tras = await downloadInforme(h.page, dir, 'tras-colgado', '');
+    assert.equal(tras.bytes.subarray(0, 4).toString('latin1'), '%PDF', 'el reintento descarga');
+    assert.deepEqual(h.errors, []);
+    await ctxH.close();
 
     setStep('informe: un rechazo ajeno a pdfmake no hace fallar la descarga');
     await t.page.evaluate(() => {
